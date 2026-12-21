@@ -183,7 +183,7 @@ export function TailorView({
             {busy ? "Reading the job and your resume. About 20 seconds." : "Suggested edits show here."}
           </p>
         ) : suggestions.length === 0 ? (
-          <p className="text-muted-foreground">No edits suggested. Your resume already fits this job.</p>
+          <p className="text-muted-foreground">No honest edits for this job. It asks for things your resume does not show yet.</p>
         ) : (
           <>
             <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">

@@ -33,7 +33,8 @@ class Settings(BaseSettings):
 
     # Limits
     AI_DAILY_LIMIT: int = 5
-    AI_GLOBAL_DAILY_LIMIT: int = 300
+    # cloudflare free tier is 10k neurons a day, about 40 imports and tailors mixed
+    AI_GLOBAL_DAILY_LIMIT: int = 40
     UPLOAD_MAX_BYTES: int = 5 * 1024 * 1024
     UPLOAD_MAX_PAGES: int = 5
 
