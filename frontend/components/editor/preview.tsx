@@ -44,7 +44,8 @@ export function usePdf(version: number, empty: boolean, fileName: string) {
   const pdf = useQuery({
     queryKey: ["pdf", current, debounced],
     queryFn: () => fetchPdf(current),
-    enabled: !empty,
+    // wait for the theme list and the debounce, else one edit renders twice on a slow server
+    enabled: !empty && !themes.isPending && version === debounced,
     gcTime: 0,
     placeholderData: (prev) => prev,
   });

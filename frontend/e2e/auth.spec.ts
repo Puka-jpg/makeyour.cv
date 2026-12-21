@@ -34,5 +34,5 @@ test("wrong password errors, mixed-case email logs in, hostile next stays on sit
 
   await page.goto("/login?next=/%5Cexample.org");
   await submitLogin(page, email.toUpperCase(), PASSWORD);
-  await expect(page).toHaveURL("http://localhost:3000/editor");
+  await expect(page).toHaveURL(new URL("/editor", test.info().project.use.baseURL).href);
 });
