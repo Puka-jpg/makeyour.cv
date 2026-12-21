@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -7,7 +7,13 @@ from dependencies.auth_dependencies.auth import get_current_user
 from models import User
 from schemas.common import ErrorResponseSchema
 from services.profile import load_profile
-from services.resume_pdf import THEMES, RenderError, build_document, render_pdf
+from services.resume_pdf import (
+    THEMES,
+    ClientGoneError,
+    RenderError,
+    build_document,
+    render_pdf,
+)
 
 router = APIRouter()
 
@@ -35,6 +41,7 @@ async def get_themes() -> ThemesSchema:
 )
 async def get_pdf(
     payload: PdfInputSchema,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
@@ -45,7 +52,10 @@ async def get_pdf(
         profile, f"{current_user.first_name} {current_user.last_name}", payload.theme
     )
     try:
-        pdf = await render_pdf(doc)
+        pdf = await render_pdf(doc, request.is_disconnected)
+    except ClientGoneError:
+        # nobody is listening, the status only shows in logs
+        return Response(status_code=499)
     except RenderError:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

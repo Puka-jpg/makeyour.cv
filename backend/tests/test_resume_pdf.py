@@ -1,7 +1,11 @@
+import asyncio
 from io import BytesIO
 
+import pytest
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
+
+from services.resume_pdf import ClientGoneError, render_pdf
 
 
 def _text(pdf: bytes) -> str:
@@ -113,3 +117,11 @@ def test_imported_end_before_start_prints_one_date():
     from services.resume_pdf import _dates
 
     assert _dates(date(2024, 5, 1), date(2023, 1, 1), False) == {"date": "2024-05"}
+
+
+def test_render_skipped_when_client_left():
+    async def gone() -> bool:
+        return True
+
+    with pytest.raises(ClientGoneError):
+        asyncio.run(render_pdf({}, gone))

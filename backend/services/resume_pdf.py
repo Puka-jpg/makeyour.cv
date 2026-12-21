@@ -3,6 +3,7 @@ import json
 import re
 import sys
 import tempfile
+from collections.abc import Awaitable, Callable
 from datetime import date
 from pathlib import Path
 from typing import Any, Optional
@@ -236,7 +237,14 @@ def build_document(
     return {"cv": _neutral(cv), "design": design}
 
 
-async def render_pdf(document: dict[str, Any]) -> bytes:
+class ClientGoneError(Exception):
+    pass
+
+
+async def render_pdf(
+    document: dict[str, Any],
+    client_gone: Callable[[], Awaitable[bool]] | None = None,
+) -> bytes:
     # fresh dir per render: typst can only read files under it, and there are none to leak
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "cv.yaml"
@@ -244,6 +252,9 @@ async def render_pdf(document: dict[str, Any]) -> bytes:
         # json is valid yaml; escaped emoji come back as surrogates typst cannot write
         src.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
         async with _render_slots:
+            # a render costs seconds of cpu; skip ones whose page already moved on
+            if client_gone and await client_gone():
+                raise ClientGoneError
             proc = await asyncio.create_subprocess_exec(
                 *_RENDERCV_CMD,
                 "render",
