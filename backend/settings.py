@@ -41,9 +41,9 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = "http://localhost:11434/v1"
     LLM_API_KEY: str = "ollama"
     LLM_MODEL: str = "qwen2.5:3b"
-    # cloudflare defaults to 256 output tokens, a parsed CV needs ~2000
+    # gpt-oss reasoning counts against max_tokens; a 2-page CV used up to 8300
     LLM_TIMEOUT_SECONDS: float = 40
-    LLM_MAX_TOKENS: int = 4096
+    LLM_MAX_TOKENS: int = 12000
 
     # Gunicorn settings
     GUNICORN_WORKERS: int = 1
