@@ -4,7 +4,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from schemas.common import ContentBaseSchema, EnhancementMetadataSchema, TimestampSchema
+from schemas.common import (
+    ContentBaseSchema,
+    DateRangeSchema,
+    EnhancementMetadataSchema,
+    TimestampSchema,
+)
 
 
 class ProjectBaseSchema(BaseModel):
@@ -21,13 +26,13 @@ class ProjectBaseSchema(BaseModel):
     is_featured: bool = False
 
 
-class ProjectCreateSchema(ProjectBaseSchema, ContentBaseSchema):
+class ProjectCreateSchema(ProjectBaseSchema, ContentBaseSchema, DateRangeSchema):
     """Schema for creating project"""
 
     pass
 
 
-class ProjectUpdateSchema(BaseModel):
+class ProjectUpdateSchema(DateRangeSchema):
     """Schema for updating project - all fields optional"""
 
     project_name: Optional[str] = None

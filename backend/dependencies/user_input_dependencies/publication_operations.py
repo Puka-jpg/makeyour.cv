@@ -9,6 +9,7 @@ from schemas.user_input_schemas.publication_schemas import (
     PublicationCreateSchema,
     PublicationUpdateSchema,
 )
+from utils.model_update import apply_update
 
 
 class PublicationOperations:
@@ -75,24 +76,7 @@ class PublicationOperations:
         if not publication:
             return None
 
-        if payload.title is not None:
-            publication.title = payload.title
-        if payload.authors is not None:
-            publication.authors = payload.authors
-        if payload.publication_venue is not None:
-            publication.publication_venue = payload.publication_venue
-        if payload.publication_date is not None:
-            publication.publication_date = payload.publication_date
-        if payload.doi is not None:
-            publication.doi = payload.doi
-        if payload.url is not None:
-            publication.url = payload.url
-        if payload.description is not None:
-            publication.description = payload.description
-        if payload.display_order is not None:
-            publication.display_order = payload.display_order
-        if payload.is_active is not None:
-            publication.is_active = payload.is_active
+        apply_update(publication, payload)
 
         await self.db.commit()
         await self.db.refresh(publication)

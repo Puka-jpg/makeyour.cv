@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db import get_db
@@ -23,6 +23,7 @@ router = APIRouter(
 
 @router.get(
     "/me",
+    response_model=UserResponseSchema,
     status_code=status.HTTP_200_OK,
     responses={
         status.HTTP_200_OK: {
@@ -38,6 +39,7 @@ async def get_current_user_profile(current_user=Depends(get_current_user)):
 
 @router.put(
     "/me",
+    response_model=UserResponseSchema,
     status_code=status.HTTP_200_OK,
     responses={
         status.HTTP_200_OK: {
@@ -54,6 +56,10 @@ async def update_current_user(
     """Update current user"""
     user_ops = UserOperations(db)
     user = await user_ops.update_user(current_user, user_payload)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Email already exists"
+        )
     return user
 
 

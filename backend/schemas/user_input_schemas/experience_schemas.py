@@ -4,7 +4,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from schemas.common import ContentBaseSchema, EnhancementMetadataSchema, TimestampSchema
+from schemas.common import (
+    ContentBaseSchema,
+    DateRangeSchema,
+    EnhancementMetadataSchema,
+    TimestampSchema,
+)
 
 
 class ExperienceBaseSchema(BaseModel):
@@ -22,13 +27,13 @@ class ExperienceBaseSchema(BaseModel):
     technologies_used: Optional[List[str]] = None
 
 
-class ExperienceCreateSchema(ExperienceBaseSchema, ContentBaseSchema):
+class ExperienceCreateSchema(ExperienceBaseSchema, ContentBaseSchema, DateRangeSchema):
     """Schema for creating experience"""
 
     pass
 
 
-class ExperienceUpdateSchema(BaseModel):
+class ExperienceUpdateSchema(DateRangeSchema):
     """Schema for updating experience - all fields optional"""
 
     job_title: Optional[str] = None

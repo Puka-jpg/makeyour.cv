@@ -4,13 +4,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from schemas.common import ContentBaseSchema, EnhancementMetadataSchema, TimestampSchema
+from schemas.common import (
+    ContentBaseSchema,
+    DateRangeSchema,
+    EnhancementMetadataSchema,
+    TimestampSchema,
+)
 
 
 class EducationBaseSchema(BaseModel):
     """Base schema for education"""
 
-    id: Optional[UUID]
     institution_name: str
     degree: str
     field_of_study: Optional[str] = None
@@ -22,13 +26,13 @@ class EducationBaseSchema(BaseModel):
     description: Optional[str] = None
 
 
-class EducationCreateSchema(EducationBaseSchema, ContentBaseSchema):
+class EducationCreateSchema(EducationBaseSchema, ContentBaseSchema, DateRangeSchema):
     """Schema for creating education"""
 
     pass
 
 
-class EducationUpdateSchema(BaseModel):
+class EducationUpdateSchema(DateRangeSchema):
     """Schema for updating education - all fields optional"""
 
     institution_name: Optional[str] = None
@@ -42,8 +46,6 @@ class EducationUpdateSchema(BaseModel):
     description: Optional[str] = None
     display_order: Optional[int] = None
     is_active: Optional[bool] = None
-    id: Optional[UUID]
-    user_id: Optional[UUID]
 
 
 class EducationResponseSchema(
@@ -51,6 +53,8 @@ class EducationResponseSchema(
 ):
     """Schema for education responses"""
 
+    id: UUID
+    user_id: UUID
     description_enhanced: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)

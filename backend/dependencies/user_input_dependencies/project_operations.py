@@ -9,13 +9,16 @@ from schemas.user_input_schemas.project_schemas import (
     ProjectCreateSchema,
     ProjectUpdateSchema,
 )
+from utils.model_update import apply_update
 
 
 class ProjectOperations:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def create_project(self, user_id, payload: ProjectCreateSchema) -> Project:
+    async def create_project(
+        self, user_id: UUID, payload: ProjectCreateSchema
+    ) -> Project:
         """Create project in the database"""
         project = Project(
             user_id=user_id,
@@ -73,28 +76,7 @@ class ProjectOperations:
         if not project:
             return None
 
-        if payload.project_name is not None:
-            project.project_name = payload.project_name
-        if payload.description is not None:
-            project.description = payload.description
-        if payload.highlights is not None:
-            project.highlights = payload.highlights
-        if payload.project_url is not None:
-            project.project_url = payload.project_url
-        if payload.github_url is not None:
-            project.github_url = payload.github_url
-        if payload.start_date is not None:
-            project.start_date = payload.start_date
-        if payload.end_date is not None:
-            project.end_date = payload.end_date
-        if payload.technologies_used is not None:
-            project.technologies_used = payload.technologies_used
-        if payload.is_featured is not None:
-            project.is_featured = payload.is_featured
-        if payload.display_order is not None:
-            project.display_order = payload.display_order
-        if payload.is_active is not None:
-            project.is_active = payload.is_active
+        apply_update(project, payload)
 
         await self.db.commit()
         await self.db.refresh(project)

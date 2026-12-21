@@ -25,10 +25,25 @@ class Settings(BaseSettings):
         15 * 24 * 60
     )  # 15 days: int = 15 * 24 * 60  # 15 days
     JWT_ACCESS_EXPIRATION_MINUTES: int = 30  # 15 minutes
-    JWT_SECRET: str = "topsecretkey"
+    # no default, the app must not start with a guessable secret
+    JWT_SECRET: str
 
-    # AI Settings
-    OPENAI_API_KEY: str = ""
+    # Comma separated browser origins allowed to call the API
+    FRONTEND_ORIGINS: str = "http://localhost:3000"
+
+    # Limits
+    AI_DAILY_LIMIT: int = 5
+    AI_GLOBAL_DAILY_LIMIT: int = 300
+    UPLOAD_MAX_BYTES: int = 5 * 1024 * 1024
+    UPLOAD_MAX_PAGES: int = 5
+
+    # AI Settings, any OpenAI-compatible endpoint (Ollama locally, Cloudflare in prod)
+    LLM_BASE_URL: str = "http://localhost:11434/v1"
+    LLM_API_KEY: str = "ollama"
+    LLM_MODEL: str = "qwen2.5:3b"
+    # cloudflare defaults to 256 output tokens, a parsed CV needs ~2000
+    LLM_TIMEOUT_SECONDS: float = 40
+    LLM_MAX_TOKENS: int = 4096
 
     # Gunicorn settings
     GUNICORN_WORKERS: int = 1
@@ -57,5 +72,13 @@ class Settings(BaseSettings):
             return int(v)
         raise ValueError("Gunicorn_THREADS works must be a positive integers")
 
+    @property
+    def cookie_secure(self) -> bool:
+        return self.ENV != "local"
 
-settings = Settings()
+    @property
+    def frontend_origins(self) -> list[str]:
+        return [o.strip() for o in self.FRONTEND_ORIGINS.split(",") if o.strip()]
+
+
+settings = Settings()  # type: ignore[call-arg]

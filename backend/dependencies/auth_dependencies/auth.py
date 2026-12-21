@@ -5,7 +5,7 @@ import jwt
 from fastapi import Depends, HTTPException, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +14,6 @@ from models import RefreshToken, User
 from schemas.auth_schemas.auth import (
     LoginInputSchema,
     LoginOutputSchema,
-    RefreshTokenSchema,
     SignupInputSchema,
 )
 from schemas.common import ErrorResponseSchema
@@ -23,7 +22,8 @@ from utils.helpers import hash_password, verify_password
 from utils.logger import get_logger
 
 logger = get_logger()
-security = HTTPBearer()
+# auto_error off so a missing token is 401, not 403
+security = HTTPBearer(auto_error=False)
 
 
 class Auth:
@@ -48,26 +48,33 @@ class Auth:
             )
         return Response(status_code=status.HTTP_201_CREATED)
 
-    async def login(self, payload: LoginInputSchema):
+    async def login(self, payload: LoginInputSchema) -> LoginOutputSchema:
         result = await self.db.execute(select(User).where(User.email == payload.email))
         if (user := result.fetchone()) is None or verify_password(
             user[0].hashed_password, payload.password
         ) is False:
-            return JSONResponse(
+            raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                content=ErrorResponseSchema(
-                    detail="Invalid email or password"
-                ).model_dump(),
+                detail="Invalid email or password",
             )
         # Generate access and refresh token
-        tokens = await self._generate_token_pair(user[0])
-        return JSONResponse(status_code=status.HTTP_200_OK, content=tokens.model_dump())
+        return await self._generate_token_pair(user[0])
 
     async def _generate_token_pair(self, user: User) -> LoginOutputSchema:
         jti: uuid.UUID = uuid.uuid4()
         access_token = await self._generate_access_token(str(user.id), jti)
         refresh_token = await self._generate_refresh_token(str(user.id), jti)
         # Store the refresh token in db
+        # every page load rotates a token, drop the dead ones so the table stays small
+        await self.db.execute(
+            delete(RefreshToken).where(
+                RefreshToken.user_id == user.id,
+                or_(
+                    RefreshToken.is_blacklisted == True,  # noqa: E712
+                    RefreshToken.expires_at < datetime.now(UTC),
+                ),
+            )
+        )
         refresh_token_retry = RefreshToken(
             user_id=user.id,
             jti=jti,
@@ -103,10 +110,10 @@ class Auth:
         }
         return jwt.encode(payload, settings.JWT_SECRET, algorithm="HS256")
 
-    async def refresh(self, payload: RefreshTokenSchema) -> JSONResponse:
+    async def refresh(self, refresh_token: str) -> LoginOutputSchema:
         try:
             current_token = jwt.decode(
-                payload.refresh, settings.JWT_SECRET, algorithms=["HS256"]
+                refresh_token, settings.JWT_SECRET, algorithms=["HS256"]
             )
             if current_token.get("type") != "refresh":
                 raise HTTPException(
@@ -132,11 +139,14 @@ class Auth:
                     status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
                 )
             current_tokens = await self.db.execute(
-                select(RefreshToken).where(
+                select(RefreshToken)
+                .where(
                     RefreshToken.user_id == user.id,
                     RefreshToken.jti == jti,
                     RefreshToken.is_blacklisted == False,  # noqa: E712
                 )
+                # lock the row so two parallel refreshes cannot both rotate it
+                .with_for_update()
             )
             cts = current_tokens.scalars().all()
             if not cts:
@@ -153,23 +163,20 @@ class Auth:
                 "Tokens refreshed successfully",
                 extra={"user_id": str(user.id), "jti": str(jti)},
             )
-            return JSONResponse(
-                status_code=status.HTTP_200_OK,
-                content=new_tokens.model_dump(),
-            )
+            return new_tokens
         except jwt.ExpiredSignatureError:
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Token has expired"
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired"
             )
         except jwt.PyJWTError:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
             )
 
-    async def logout(self, payload: RefreshTokenSchema) -> Response:
+    async def logout(self, refresh_token: str) -> None:
         try:
             current_token = jwt.decode(
-                payload.refresh, settings.JWT_SECRET, algorithms=["HS256"]
+                refresh_token, settings.JWT_SECRET, algorithms=["HS256"]
             )
             if current_token.get("type") != "refresh":
                 raise HTTPException(
@@ -211,11 +218,10 @@ class Auth:
                 ct.is_blacklisted = True
             await self.db.commit()
             logger.info("User logged out successfully", extra={"user_id": str(user.id)})
-            # Return 204 No Content response
-            return Response(status_code=status.HTTP_204_NO_CONTENT)
+
         except jwt.ExpiredSignatureError:
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Token has expired"
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired"
             )
         except jwt.PyJWTError:
             raise HTTPException(
@@ -224,9 +230,13 @@ class Auth:
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db: AsyncSession = Depends(get_db),
 ) -> User:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
+        )
     token = credentials.credentials
     try:
         payload = jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])
@@ -250,7 +260,7 @@ async def get_current_user(
         return user
     except jwt.ExpiredSignatureError:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Token has expired"
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired"
         )
     except jwt.PyJWTError:
         raise HTTPException(

@@ -1,34 +1,26 @@
 from datetime import datetime
 from typing import Optional
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict
 
-
-class UserBaseSchema(BaseModel):
-    """Base schema with common user fields"""
-
-    username: str
-    email: EmailStr
-
-
-class UserCreateSchema(UserBaseSchema):
-    """Schema for creating a new user"""
-
-    pass
+from schemas.common import Email
 
 
 class UserUpdateSchema(BaseModel):
     """Schema for updating a user - all fields optional"""
 
     username: Optional[str] = None
-    email: Optional[EmailStr] = None
+    email: Optional[Email] = None
 
 
-class UserResponseSchema(UserBaseSchema):
-    """Schema for user responses - includes ID and metadata"""
+class UserResponseSchema(BaseModel):
+    """What the client may see of a user, never the password hash"""
 
-    id: int
+    id: UUID
+    email: str
+    first_name: str
+    last_name: str
     created_at: datetime
-    updated_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)

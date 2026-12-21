@@ -9,6 +9,7 @@ from schemas.user_input_schemas.certification_schemas import (
     CertificationCreateSchema,
     CertificationUpdateSchema,
 )
+from utils.model_update import apply_update
 
 
 class CertificationOperations:
@@ -72,24 +73,7 @@ class CertificationOperations:
         if not certification:
             return None
 
-        if payload.certification_name is not None:
-            certification.certification_name = payload.certification_name
-        if payload.issuing_organization is not None:
-            certification.issuing_organization = payload.issuing_organization
-        if payload.issue_date is not None:
-            certification.issue_date = payload.issue_date
-        if payload.expiry_date is not None:
-            certification.expiry_date = payload.expiry_date
-        if payload.credential_id is not None:
-            certification.credential_id = payload.credential_id
-        if payload.credential_url is not None:
-            certification.credential_url = payload.credential_url
-        if payload.description is not None:
-            certification.description = payload.description
-        if payload.display_order is not None:
-            certification.display_order = payload.display_order
-        if payload.is_active is not None:
-            certification.is_active = payload.is_active
+        apply_update(certification, payload)
 
         await self.db.commit()
         await self.db.refresh(certification)

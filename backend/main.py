@@ -5,13 +5,15 @@ from uuid import uuid4
 from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
+from sqlalchemy.exc import DBAPIError
 
 from db import sessionmanager
+from routes.ai_routes.tailor import router as tailor_routes
 from routes.auth_routes.auth import router as auth_routes
 from routes.cv_parser_routes.cv_parser import router as cv_parser_routes
+from routes.profile_routes.profile import router as profile_routes
+from routes.resume_routes.resume import router as resume_routes
 from routes.user_input_routes.certification_routes import router as certification_routes
 from routes.user_input_routes.custom_section_routes import (
     router as custom_section_routes,
@@ -28,7 +30,9 @@ from routes.user_input_routes.technical_skill_routes import (
 from routes.user_input_routes.user_routes import router as user_routes
 from schemas.common import ErrorResponseSchema
 from settings import settings
+from utils.body_limit import BodyLimitMiddleware
 from utils.constants import API_RATE_LIMIT
+from utils.limiter import limiter
 from utils.logger import RequestContextVar, get_logger, request_ctx_var
 
 logger = get_logger()
@@ -55,19 +59,28 @@ app = FastAPI(
     },
 )
 
+app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.frontend_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-limiter = Limiter(
-    key_func=get_remote_address,
-)
 app.state.limiter = limiter
+
+
+@app.exception_handler(DBAPIError)
+async def db_error_handler(request: Request, exc: DBAPIError) -> JSONResponse:
+    # 22001: a value longer than its column, the user can shorten it
+    if getattr(exc.orig, "sqlstate", None) == "22001":
+        return JSONResponse(
+            status_code=422, content={"detail": "One of the fields is too long."}
+        )
+    logger.exception("Database error")
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
 
 
 @app.exception_handler(RateLimitExceeded)
@@ -102,6 +115,9 @@ async def logging_middleware(
 
 app.include_router(cv_parser_routes, prefix="/api/cv_parser", tags=["CV parser"])
 app.include_router(auth_routes, prefix="/api/auth", tags=["Auth"])
+app.include_router(profile_routes, prefix="/api", tags=["Profile"])
+app.include_router(tailor_routes, prefix="/api", tags=["AI"])
+app.include_router(resume_routes, prefix="/api/resume", tags=["Resume"])
 app.include_router(user_routes, prefix="/api/users", tags=["User Management"])
 app.include_router(
     personal_info_routes, prefix="/api/personal-info", tags=["Personal Info"]
@@ -122,6 +138,12 @@ app.include_router(
 app.include_router(
     custom_section_routes, prefix="/api/custom-sections", tags=["Custom Sections"]
 )
+
+
+@app.get("/healthz", tags=["Health"])
+async def health() -> str:
+    # unlimited, the host pings it
+    return "ok"
 
 
 @app.get("/", tags=["Health"])

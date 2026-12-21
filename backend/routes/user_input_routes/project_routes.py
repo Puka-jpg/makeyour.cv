@@ -45,7 +45,7 @@ async def create_project(
 ):
     """Create project entry"""
     ops = ProjectOperations(db)
-    project = await ops.create_project(payload, current_user.id)
+    project = await ops.create_project(current_user.id, payload)
     return project
 
 

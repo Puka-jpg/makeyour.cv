@@ -9,6 +9,7 @@ from schemas.user_input_schemas.technical_skill_schemas import (
     TechnicalSkillCreateSchema,
     TechnicalSkillUpdateSchema,
 )
+from utils.model_update import apply_update
 
 
 class TechnicalSkillOperations:
@@ -66,14 +67,7 @@ class TechnicalSkillOperations:
         if not skill:
             return None
 
-        if payload.category is not None:
-            skill.category = payload.category
-        if payload.skills is not None:
-            skill.skills = payload.skills
-        if payload.display_order is not None:
-            skill.display_order = payload.display_order
-        if payload.is_active is not None:
-            skill.is_active = payload.is_active
+        apply_update(skill, payload)
 
         await self.db.commit()
         await self.db.refresh(skill)

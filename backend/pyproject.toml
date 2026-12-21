@@ -21,8 +21,10 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "pyjwt>=2.10.1",
     "python-multipart>=0.0.21",
-    "pypdf2>=3.0.1",
     "openai>=1.10.0",
+    "greenlet>=3.2.4",
+    "pypdf>=7.4.2",
+    "rendercv[full]>=2.6",
 ]
 
 [dependency-groups]

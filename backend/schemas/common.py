@@ -1,7 +1,10 @@
 from datetime import datetime
-from typing import Optional
+from typing import Annotated, Optional, Self
 
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel, EmailStr, model_validator
+
+# one account per address, whatever case it is typed in
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
 
 
 class ErrorResponseSchema(BaseModel):
@@ -28,3 +31,15 @@ class EnhancementMetadataSchema(BaseModel):
 
     enhancement_prompt_used: Optional[str] = None
     last_enhanced_at: Optional[datetime] = None
+
+
+class DateRangeSchema(BaseModel):
+    """Rejects an end before the start. Input schemas only: old rows must still load."""
+
+    @model_validator(mode="after")
+    def _end_after_start(self) -> Self:
+        start = getattr(self, "start_date", None)
+        end = getattr(self, "end_date", None)
+        if start and end and end < start:
+            raise ValueError("End date is before the start date")
+        return self

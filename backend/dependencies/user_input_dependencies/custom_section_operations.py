@@ -9,6 +9,7 @@ from schemas.user_input_schemas.custom_section_schemas import (
     CustomSectionCreateSchema,
     CustomSectionUpdateSchema,
 )
+from utils.model_update import apply_update
 
 
 class CustomSectionOperations:
@@ -54,11 +55,7 @@ class CustomSectionOperations:
         if not custom_section:
             return None
 
-        if payload.section_title is not None:
-            custom_section.section_title = payload.section_title
-
-        if payload.content is not None:
-            custom_section.content = payload.content
+        apply_update(custom_section, payload)
 
         await self.db.commit()
         await self.db.refresh(custom_section)

@@ -9,6 +9,7 @@ from schemas.user_input_schemas.experience_schemas import (
     ExperienceCreateSchema,
     ExperienceUpdateSchema,
 )
+from utils.model_update import apply_update
 
 
 class ExperienceOperations:
@@ -76,30 +77,7 @@ class ExperienceOperations:
         if not experience:
             return None
 
-        if payload.job_title is not None:
-            experience.job_title = payload.job_title
-        if payload.company_name is not None:
-            experience.company_name = payload.company_name
-        if payload.location is not None:
-            experience.location = payload.location
-        if payload.employment_type is not None:
-            experience.employment_type = payload.employment_type
-        if payload.start_date is not None:
-            experience.start_date = payload.start_date
-        if payload.end_date is not None:
-            experience.end_date = payload.end_date
-        if payload.is_current is not None:
-            experience.is_current = payload.is_current
-        if payload.description is not None:
-            experience.description = payload.description
-        if payload.achievements is not None:
-            experience.achievements = payload.achievements
-        if payload.technologies_used is not None:
-            experience.technologies_used = payload.technologies_used
-        if payload.display_order is not None:
-            experience.display_order = payload.display_order
-        if payload.is_active is not None:
-            experience.is_active = payload.is_active
+        apply_update(experience, payload)
 
         await self.db.commit()
         await self.db.refresh(experience)

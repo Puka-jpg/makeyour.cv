@@ -539,3 +539,17 @@ class Resume(Base):
 
     def __repr__(self):
         return f"<Resume: {self.id} for User {self.user_id}>"
+
+
+class AiUsage(Base):
+    """Per-user AI calls per UTC day, backs the free daily quota"""
+
+    __tablename__ = "ai_usage"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

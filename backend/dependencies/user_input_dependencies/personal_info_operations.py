@@ -9,6 +9,7 @@ from schemas.user_input_schemas.personal_info_schemas import (
     PersonalInfoCreateSchema,
     PersonalInfoUpdateSchema,
 )
+from utils.model_update import apply_update
 
 
 class PersonalInfoOperations:
@@ -76,33 +77,7 @@ class PersonalInfoOperations:
         if not personal_info:
             return None
 
-        # Update only the fields that are provided
-        if payload.full_name is not None:
-            personal_info.full_name = payload.full_name
-
-        if payload.email is not None:
-            personal_info.email = payload.email
-
-        if payload.phone is not None:
-            personal_info.phone = payload.phone
-
-        if payload.location is not None:
-            personal_info.location = payload.location
-
-        if payload.linkedin_url is not None:
-            personal_info.linkedin_url = payload.linkedin_url
-
-        if payload.github_url is not None:
-            personal_info.github_url = payload.github_url
-
-        if payload.portfolio_url is not None:
-            personal_info.portfolio_url = payload.portfolio_url
-
-        if payload.website_url is not None:
-            personal_info.website_url = payload.website_url
-
-        if payload.professional_title is not None:
-            personal_info.professional_title = payload.professional_title
+        apply_update(personal_info, payload)
 
         await self.db.commit()
         await self.db.refresh(personal_info)

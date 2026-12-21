@@ -2,7 +2,7 @@ from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db import get_db
@@ -12,185 +12,180 @@ from models import (
     Experience,
     PersonalInfo,
     Project,
+    Summary,
     TechnicalSkill,
     User,
 )
-from services.cv_parser import CVParserService
+from schemas.ai_schemas.parsed_cv import ParsedCV
+from schemas.common import ErrorResponseSchema
+from services import ai_quota
+from services.cv_parser import CVFileError, parse_cv
+from services.llm import LLMError
+from settings import settings
 from utils.logger import get_logger
+from utils.model_update import fit_strings
 
 router = APIRouter()
 logger = get_logger()
 
 
 def parse_date(date_str: Optional[str]) -> Optional[date]:
-    """Helper to parse YYYY-MM-DD string to date object."""
+    """YYYY-MM-DD, or YYYY-MM as the 1st of the month. Anything else is dropped."""
     if not date_str:
         return None
     try:
         return date.fromisoformat(date_str)
     except ValueError:
+        pass
+    try:
+        return date.fromisoformat(f"{date_str}-01")
+    except ValueError:
         return None
 
 
-@router.post("/upload_cv/")
+async def replace_profile(db: AsyncSession, user: User, cv: ParsedCV) -> None:
+    """A new upload replaces the imported sections, so re-uploading never duplicates."""
+    for model in (Education, Experience, Project, TechnicalSkill, Summary):
+        await db.execute(delete(model).where(model.user_id == user.id))
+
+    p = cv.personal_info
+    if p:
+        result = await db.execute(
+            select(PersonalInfo).where(PersonalInfo.user_id == user.id)
+        )
+        info = result.scalar_one_or_none() or PersonalInfo(user_id=user.id)
+        info.full_name = (
+            p.full_name or info.full_name or f"{user.first_name} {user.last_name}"
+        )
+        info.email = p.email or info.email or user.email
+        info.phone = p.phone
+        info.location = p.location
+        info.linkedin_url = p.linkedin_url
+        info.github_url = p.github_url
+        info.portfolio_url = p.portfolio_url
+        # the editor and the pdf show one link, the website field
+        info.website_url = p.website_url or p.portfolio_url
+        info.professional_title = p.professional_title
+        db.add(info)
+
+    if cv.summary:
+        db.add(Summary(user_id=user.id, summary_text=cv.summary, is_ai_generated=False))
+
+    for i, edu in enumerate(cv.education):
+        db.add(
+            Education(
+                user_id=user.id,
+                institution_name=edu.institution_name or "Institution",
+                degree=edu.degree or "Degree",
+                field_of_study=edu.field_of_study,
+                start_date=parse_date(edu.start_date),
+                end_date=parse_date(edu.end_date),
+                is_current=bool(edu.is_current),
+                grade=edu.grade,
+                location=edu.location,
+                description=edu.description,
+                display_order=i,
+            )
+        )
+
+    for i, exp in enumerate(cv.experiences):
+        db.add(
+            Experience(
+                user_id=user.id,
+                job_title=exp.job_title or "Job title",
+                company_name=exp.company_name or "Company",
+                location=exp.location,
+                employment_type=exp.employment_type,
+                # column is required; today flags it for the user to fix
+                start_date=parse_date(exp.start_date) or date.today(),
+                end_date=parse_date(exp.end_date),
+                is_current=bool(exp.is_current),
+                description=exp.description,
+                achievements=exp.achievements,
+                technologies_used=exp.technologies_used,
+                display_order=i,
+            )
+        )
+
+    for i, proj in enumerate(cv.projects):
+        db.add(
+            Project(
+                user_id=user.id,
+                project_name=proj.project_name or "Project",
+                description=proj.description or "",
+                highlights=proj.highlights,
+                project_url=proj.project_url,
+                github_url=proj.github_url,
+                start_date=parse_date(proj.start_date),
+                end_date=parse_date(proj.end_date),
+                technologies_used=proj.technologies_used,
+                display_order=i,
+            )
+        )
+
+    if cv.skills:
+        db.add(TechnicalSkill(user_id=user.id, category="Skills", skills=cv.skills))
+
+    # the model may hand back a 30 char phone or a 600 char title
+    for row in db.new:
+        fit_strings(row)
+    await db.commit()
+
+
+@router.post(
+    "/upload_cv/",
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": ErrorResponseSchema},
+        status.HTTP_429_TOO_MANY_REQUESTS: {"model": ErrorResponseSchema},
+        status.HTTP_502_BAD_GATEWAY: {"model": ErrorResponseSchema},
+    },
+)
 async def upload_cv(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if file.content_type != "application/pdf":
+    contents = await file.read(settings.UPLOAD_MAX_BYTES + 1)
+    if len(contents) > settings.UPLOAD_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"File is larger than {settings.UPLOAD_MAX_BYTES // (1024 * 1024)}MB",
+        )
+    # trust the bytes, not the client's content-type
+    if not contents.startswith(b"%PDF-"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Only PDF files are supported",
         )
 
-    logger.info(
-        "CV uploaded:", extra={"file_name": file.filename, "user_id": current_user.id}
-    )
-
+    day = await ai_quota.consume(db, current_user.id)
     try:
-        contents = await file.read()
-        parser_service = CVParserService()
-        parsed_data = await parser_service.parse_cv(contents)
-        logger.info("Parsed Content from resume", extra={"Resume data": parsed_data})
-        #  Personal Info
-        p_info_data = parsed_data.get("personal_info")
-        if p_info_data:
-            result = await db.execute(
-                select(PersonalInfo).where(PersonalInfo.user_id == current_user.id)
-            )
-            personal_info = result.scalar_one_or_none()
-
-            if personal_info:
-                personal_info.full_name = (
-                    p_info_data.get("full_name") or personal_info.full_name
-                )
-                personal_info.email = p_info_data.get("email") or personal_info.email
-                personal_info.phone = p_info_data.get("phone") or personal_info.phone
-                personal_info.location = (
-                    p_info_data.get("location") or personal_info.location
-                )
-                personal_info.linkedin_url = (
-                    p_info_data.get("linkedin_url") or personal_info.linkedin_url
-                )
-                personal_info.github_url = (
-                    p_info_data.get("github_url") or personal_info.github_url
-                )
-                personal_info.portfolio_url = (
-                    p_info_data.get("portfolio_url") or personal_info.portfolio_url
-                )
-                personal_info.website_url = (
-                    p_info_data.get("website_url") or personal_info.website_url
-                )
-                personal_info.professional_title = (
-                    p_info_data.get("professional_title")
-                    or personal_info.professional_title
-                )
-            else:
-                # Create new
-                personal_info = PersonalInfo(
-                    user_id=current_user.id,
-                    full_name=p_info_data.get("full_name")
-                    or f"{current_user.first_name} {current_user.last_name}",
-                    email=p_info_data.get("email") or current_user.email,
-                    phone=p_info_data.get("phone"),
-                    location=p_info_data.get("location"),
-                    linkedin_url=p_info_data.get("linkedin_url"),
-                    github_url=p_info_data.get("github_url"),
-                    portfolio_url=p_info_data.get("portfolio_url"),
-                    website_url=p_info_data.get("website_url"),
-                    professional_title=p_info_data.get("professional_title"),
-                )
-                db.add(personal_info)
-
-        #  Education
-        education_list = parsed_data.get("education", [])
-        if education_list:
-            for edu in education_list:
-                new_edu = Education(
-                    user_id=current_user.id,
-                    institution_name=edu.get("institution_name")
-                    or "Unknown Institution",
-                    degree=edu.get("degree") or "Unknown Degree",
-                    field_of_study=edu.get("field_of_study"),
-                    start_date=parse_date(edu.get("start_date")),
-                    end_date=parse_date(edu.get("end_date")),
-                    is_current=edu.get("is_current", False),
-                    grade=edu.get("grade"),
-                    location=edu.get("location"),
-                    description=edu.get("description"),
-                )
-                db.add(new_edu)
-
-        # Experiences
-        experience_list = parsed_data.get("experiences", [])
-        if experience_list:
-            for exp in experience_list:
-                new_exp = Experience(
-                    user_id=current_user.id,
-                    job_title=exp.get("job_title") or "Unknown Title",
-                    company_name=exp.get("company_name") or "Unknown Company",
-                    location=exp.get("location"),
-                    employment_type=exp.get("employment_type"),
-                    start_date=parse_date(exp.get("start_date"))
-                    or date.today(),  # valid start_date
-                    end_date=parse_date(exp.get("end_date")),
-                    is_current=exp.get("is_current", False),
-                    description=exp.get("description"),
-                    achievements=exp.get("achievements"),
-                    technologies_used=exp.get("technologies_used"),
-                )
-                db.add(new_exp)
-
-        #  Projects
-        project_list = parsed_data.get("projects", [])
-        if project_list:
-            for proj in project_list:
-                new_proj = Project(
-                    user_id=current_user.id,
-                    project_name=proj.get("project_name") or "Unknown Project",
-                    description=proj.get("description") or "",
-                    highlights=proj.get("highlights"),
-                    project_url=proj.get("project_url"),
-                    github_url=proj.get("github_url"),
-                    start_date=parse_date(proj.get("start_date")),
-                    end_date=parse_date(proj.get("end_date")),
-                    technologies_used=proj.get("technologies_used"),
-                    is_featured=proj.get("is_featured", False),
-                )
-                db.add(new_proj)
-
-        # Skills
-        skills_list = parsed_data.get("skills", [])
-        if skills_list:
-            new_skill_group = TechnicalSkill(
-                user_id=current_user.id,
-                category="Imported Skills",
-                skills=skills_list,
-                display_order=0,
-            )
-            db.add(new_skill_group)
-
-        await db.commit()
-
-        return {
-            "message": "CV parsed and saved successfully",
-            "parsed_summary": {
-                "personal_info": bool(p_info_data),
-                "education_count": len(education_list),
-                "experience_count": len(experience_list),
-                "project_count": len(project_list),
-                "skills_count": len(skills_list),
-            },
-        }
-
-    except Exception as e:
-        await db.rollback()
+        cv = await parse_cv(contents)
+        await replace_profile(db, current_user, cv)
+    except CVFileError as e:
+        await ai_quota.refund(db, current_user.id, day)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except LLMError as e:
+        await ai_quota.refund(db, current_user.id, day)
         logger.error(
-            "Error processing CV upload:",
-            extra={"error": str(e), "user_id": current_user.id},
+            "CV parse failed", extra={"user_id": str(current_user.id), "error": str(e)}
         )
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error processing CV: {str(e)}",
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not read your CV right now, please try again",
         )
+    except Exception:
+        await ai_quota.refund(db, current_user.id, day)
+        raise
+
+    logger.info("CV parsed", extra={"user_id": str(current_user.id)})
+    return {
+        "message": "CV parsed and saved successfully",
+        "parsed_summary": {
+            "personal_info": cv.personal_info is not None,
+            "education_count": len(cv.education),
+            "experience_count": len(cv.experiences),
+            "project_count": len(cv.projects),
+            "skills_count": len(cv.skills),
+        },
+    }

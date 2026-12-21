@@ -2,6 +2,7 @@ from typing import Optional
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import User
@@ -26,16 +27,21 @@ class UserOperations:
         user = result.scalar_one_or_none()
         return user
 
-    async def update_user(self, user: User, payload: UserUpdateSchema) -> User:
-        """Update an existing user"""
-        # Update only the fields that are provided
+    async def update_user(
+        self, user: User, payload: UserUpdateSchema
+    ) -> Optional[User]:
+        """None when the new email belongs to another account."""
         if payload.username is not None:
             user.first_name = payload.username
 
         if payload.email is not None:
             user.email = payload.email
 
-        await self.db.commit()
+        try:
+            await self.db.commit()
+        except IntegrityError:
+            await self.db.rollback()
+            return None
         await self.db.refresh(user)
         return user
 

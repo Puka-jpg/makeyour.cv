@@ -9,6 +9,7 @@ from schemas.user_input_schemas.education_schemas import (
     EducationCreateSchema,
     EducationUpdateSchema,
 )
+from utils.model_update import apply_update
 
 
 class EducationOperations:
@@ -77,28 +78,7 @@ class EducationOperations:
         if not education:
             return None
 
-        if payload.institution_name is not None:
-            education.institution_name = payload.institution_name
-        if payload.degree is not None:
-            education.degree = payload.degree
-        if payload.field_of_study is not None:
-            education.field_of_study = payload.field_of_study
-        if payload.start_date is not None:
-            education.start_date = payload.start_date
-        if payload.end_date is not None:
-            education.end_date = payload.end_date
-        if payload.is_current is not None:
-            education.is_current = payload.is_current
-        if payload.grade is not None:
-            education.grade = payload.grade
-        if payload.location is not None:
-            education.location = payload.location
-        if payload.description is not None:
-            education.description = payload.description
-        if payload.display_order is not None:
-            education.display_order = payload.display_order
-        if payload.is_active is not None:
-            education.is_active = payload.is_active
+        apply_update(education, payload)
 
         await self.db.commit()
         await self.db.refresh(education)

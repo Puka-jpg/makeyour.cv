@@ -9,6 +9,7 @@ from schemas.user_input_schemas.summary_schemas import (
     SummaryCreateSchema,
     SummaryUpdateSchema,
 )
+from utils.model_update import apply_update
 
 
 class SummaryOperations:
@@ -57,8 +58,7 @@ class SummaryOperations:
         if not summary:
             return None
 
-        if payload.summary_text is not None:
-            summary.summary_text = payload.summary_text
+        apply_update(summary, payload)
 
         await self.db.commit()
         await self.db.refresh(summary)
@@ -73,8 +73,7 @@ class SummaryOperations:
         if not summary:
             return None
 
-        if payload.summary_text is not None:
-            summary.summary_text = payload.summary_text
+        apply_update(summary, payload)
 
         await self.db.commit()
         await self.db.refresh(summary)
