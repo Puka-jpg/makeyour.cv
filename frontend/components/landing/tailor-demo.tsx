@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils";
 // Marketing demo only: one bullet is rewritten to cover a job requirement.
 // The numbers are an example, the app itself shows only what the AI returns.
 
-const PRE = "Developed ";
+const PRE = "Rebuilt the checkout payments API in ";
 const KEY = "FastAPI";
-const POST = " middleware for a multi-tenant chatbot with streaming responses.";
+const POST = ", cutting p95 latency in half.";
 const FULL = PRE + KEY + POST;
 const TOTAL = 9;
 
@@ -168,7 +168,7 @@ export function TailorDemo() {
         <div className="p-5 font-paper text-[#1d2433] md:px-8 md:py-7">
           <div className="flex flex-col justify-between gap-x-3 text-sm sm:flex-row">
             <b className="font-bold">Backend Developer, Northwind Labs</b>
-            <span className="text-muted-foreground">Jul 2025 to Present</span>
+            <span className="text-muted-foreground">Mar 2022 to Present</span>
           </div>
           <p className="text-[13px] text-muted-foreground italic">Remote</p>
           <ul className="mt-2.5 ml-[18px] list-disc text-sm leading-[1.6]">
@@ -196,11 +196,11 @@ export function TailorDemo() {
                     phase === "strike" && "text-muted-foreground line-through decoration-[#b4361f] opacity-55",
                   )}
                 >
-                  Built middleware for a multi-tenant chatbot.
+                  Rebuilt the checkout payments API, cutting p95 latency in half.
                 </span>
               )}
             </li>
-            <li className="py-[3px]">Conducted code reviews and set coding standards for the AI team.</li>
+            <li className="py-[3px]">Ran weekly code reviews for three junior engineers.</li>
           </ul>
 
           <div
@@ -232,7 +232,7 @@ export function TailorDemo() {
           </div>
 
           <div className="mt-[18px] rounded-[10px] border border-border px-3.5 py-3 text-[13.5px] leading-[1.55]">
-            Containerized the API and workers with Docker{" "}
+            Shipped the API and workers in Docker{" "}
             <strong className="font-semibold text-ok">and Kubernetes</strong>.
             <div className="mt-2.5 flex flex-col items-start justify-between gap-3 font-sans sm:flex-row sm:items-center">
               <span className="inline-flex h-[26px] items-center rounded-full bg-warn-soft px-2.5 text-[12.5px] font-semibold text-warn">
