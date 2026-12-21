@@ -1,12 +1,20 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-// green tile with three lines, the lines read as a page of text
+// "m." monogram: m for makeyour, the dot from .cv
 function Mark() {
   return (
-    <span aria-hidden className="relative inline-block size-[22px] shrink-0 rounded-[5px] bg-primary">
-      <span className="absolute inset-x-[5px] top-[6px] h-[2px] bg-white shadow-[0_4px_0_#fff,0_8px_0_rgba(255,255,255,.55)]" />
-    </span>
+    <svg aria-hidden viewBox="0 0 64 64" className="size-[24px] shrink-0">
+      <rect width="64" height="64" rx="15" className="fill-primary" />
+      <path
+        d="M16 45V27c0-4 3-7 7-7s7 3 7 7v18M30 27c0-4 3-7 7-7s7 3 7 7v18"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="5.5"
+        strokeLinecap="round"
+      />
+      <circle cx="51" cy="45" r="3.6" fill="#BFE3CC" />
+    </svg>
   );
 }
 
