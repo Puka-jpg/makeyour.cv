@@ -167,12 +167,12 @@ export function TailorDemo() {
 
         <div className="p-5 font-paper text-[#1d2433] md:px-8 md:py-7">
           <div className="flex flex-col justify-between gap-x-3 text-sm sm:flex-row">
-            <b className="font-bold">AI Application Developer, Smart Contents Nepal</b>
+            <b className="font-bold">Backend Developer, Northwind Labs</b>
             <span className="text-muted-foreground">Jul 2025 to Present</span>
           </div>
-          <p className="text-[13px] text-muted-foreground italic">Kathmandu, Nepal</p>
+          <p className="text-[13px] text-muted-foreground italic">Remote</p>
           <ul className="mt-2.5 ml-[18px] list-disc text-sm leading-[1.6]">
-            <li className="py-[3px]">Built a LangGraph business plan generator with live web search.</li>
+            <li className="py-[3px]">Built a search service that answers 2M queries a day.</li>
             <li
               className={cn(
                 "rounded py-[3px] transition-[background,box-shadow] duration-300",
