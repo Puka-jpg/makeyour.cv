@@ -21,10 +21,8 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
   // same-origin API so the refresh cookie works without CORS
   async rewrites() {
-    return [
-      { source: "/api/:path*/", destination: `${apiUrl}/api/:path*/` },
-      { source: "/api/:path*", destination: `${apiUrl}/api/:path*` },
-    ];
+    // (.*) keeps the trailing slash as sent; Vercel matched "/x" to a "/x/" rule
+    return [{ source: "/api/:path(.*)", destination: `${apiUrl}/api/:path` }];
   },
 };
 
