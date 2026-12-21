@@ -135,3 +135,16 @@ def test_site_wide_ai_cap(client: TestClient, auth, monkeypatch):
     res = _upload(client, auth, _pdf())
     assert res.status_code == 429
     assert "everyone" in res.json()["detail"]
+
+
+def test_null_lists_from_the_model_parse_as_empty():
+    raw = {
+        "summary": "Dev",
+        "experiences": [{"job_title": "Dev", "technologies_used": None}],
+        "projects": [{"project_name": "X", "highlights": None}],
+        "skills": None,
+    }
+    cv = ParsedCV.model_validate(raw)
+    assert cv.experiences[0].technologies_used == []
+    assert cv.projects[0].highlights == []
+    assert cv.skills == []

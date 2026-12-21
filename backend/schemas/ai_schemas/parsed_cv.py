@@ -1,6 +1,16 @@
-from typing import List, Optional, Self
+from typing import Annotated, Any, List, Optional, Self, TypeVar
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, BeforeValidator, model_validator
+
+T = TypeVar("T")
+
+
+def _none_to_empty(v: Any) -> Any:
+    return [] if v is None else v
+
+
+# the model sends null for an empty list often enough to fail both attempts
+Items = Annotated[List[T], BeforeValidator(_none_to_empty)]
 
 
 # Lenient on purpose: small models skip fields, the user fixes gaps in the editor.
@@ -37,28 +47,28 @@ class ParsedExperience(BaseModel):
     end_date: Optional[str] = None
     is_current: Optional[bool] = False
     description: Optional[str] = None
-    achievements: List[str] = []
-    technologies_used: List[str] = []
+    achievements: Items[str] = []
+    technologies_used: Items[str] = []
 
 
 class ParsedProject(BaseModel):
     project_name: Optional[str] = None
     description: Optional[str] = None
-    highlights: List[str] = []
+    highlights: Items[str] = []
     project_url: Optional[str] = None
     github_url: Optional[str] = None
     start_date: Optional[str] = None
     end_date: Optional[str] = None
-    technologies_used: List[str] = []
+    technologies_used: Items[str] = []
 
 
 class ParsedCV(BaseModel):
     personal_info: Optional[ParsedPersonalInfo] = None
     summary: Optional[str] = None
-    education: List[ParsedEducation] = []
-    experiences: List[ParsedExperience] = []
-    projects: List[ParsedProject] = []
-    skills: List[str] = []
+    education: Items[ParsedEducation] = []
+    experiences: Items[ParsedExperience] = []
+    projects: Items[ParsedProject] = []
+    skills: Items[str] = []
 
     @model_validator(mode="after")
     def _not_empty(self) -> Self:
