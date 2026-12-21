@@ -18,11 +18,13 @@ jobs:
         image: pgvector/pgvector:pg17
         
         ports:
-          - 5433:5433
+          - 5432:5432
         env:
-          POSTGRES_DB: resume-builder
+          POSTGRES_DB: resume_builder_test
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: password
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
 
     steps:
       - uses: actions/checkout@v4
@@ -46,4 +48,87 @@ jobs:
         run: uv run mypy ./
 
       - name: Test check
-        run: ENV_File=.env.test uv run pytest 
+        run: ENV_FILE=.env.test uv run pytest 
+  e2e:
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_DB: resume_builder_e2e
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      CI: "true"
+      ENV: local
+      DB_URL: postgresql+asyncpg://postgres:password@localhost:5432/resume_builder_e2e
+      JWT_SECRET: e2e-secret-not-for-prod
+      FRONTEND_ORIGINS: http://localhost:3000
+      # the specs mock every AI call, these only satisfy settings
+      LLM_BASE_URL: http://localhost:9/v1
+      LLM_API_KEY: unused
+      LLM_MODEL: unused
+      API_URL: http://127.0.0.1:8080
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: uv sync --frozen
+
+      - name: Migrate
+        working-directory: backend
+        run: uv run alembic upgrade head
+
+      - name: Start API
+        working-directory: backend
+        run: |
+          nohup uv run uvicorn main:app --host 127.0.0.1 --port 8080 > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/api/resume/themes && exit 0; sleep 1; done
+          cat api.log; exit 1
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend
+        working-directory: frontend
+        run: pnpm build
+
+      - name: Install Chromium
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        working-directory: frontend
+        run: pnpm e2e
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+            backend/api.log
