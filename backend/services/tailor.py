@@ -188,7 +188,7 @@ async def tailor(
 ) -> list[SuggestionSchema]:
     resume_text = json.dumps(_resume_for_prompt(profile))
     user_content = f"RESUME:\n{resume_text}\n\nJOB:\n{job_description}"
-    raw = await complete_json(SYSTEM_PROMPT, user_content, RawTailorOutput)
+    raw = await complete_json("tailor", SYSTEM_PROMPT, user_content, RawTailorOutput)
     out: list[SuggestionSchema] = []
     for s in raw.suggestions:
         found = _locate(profile, s)

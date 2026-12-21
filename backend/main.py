@@ -2,9 +2,11 @@ from contextlib import asynccontextmanager
 from typing import Awaitable, Callable
 from uuid import uuid4
 
+import sentry_sdk
 from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from langfuse import get_client as get_langfuse
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy.exc import DBAPIError
 
@@ -37,6 +39,21 @@ from utils.logger import RequestContextVar, get_logger, request_ctx_var
 
 logger = get_logger()
 
+if settings.SENTRY_DSN:
+    # resumes are personal data, keep bodies and ips out of sentry
+    sentry_sdk.init(
+        dsn=settings.SENTRY_DSN,
+        environment=settings.ENV,
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "stack_frame_variables": False,
+            # prompts carry the whole CV; langfuse is where AI calls are traced
+            "gen_ai": {"inputs": False, "outputs": False},
+        },
+        traces_sample_rate=0.1,
+    )
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -46,6 +63,8 @@ async def lifespan(app: FastAPI):
 
     yield
     await sessionmanager.close()
+    # langfuse batches in the background, send what is left before exit
+    get_langfuse().flush()
 
 
 app = FastAPI(

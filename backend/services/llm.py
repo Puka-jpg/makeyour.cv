@@ -1,7 +1,8 @@
 import json
 from typing import TypeVar
 
-from openai import AsyncOpenAI
+# drop-in client: traces each call to langfuse when LANGFUSE_* env is set
+from langfuse.openai import AsyncOpenAI
 from pydantic import BaseModel, ValidationError
 
 from settings import settings
@@ -16,7 +17,9 @@ class LLMError(Exception):
     """The AI provider failed or returned unusable output."""
 
 
-async def complete_json(system_prompt: str, user_content: str, schema: type[T]) -> T:
+async def complete_json(
+    name: str, system_prompt: str, user_content: str, schema: type[T]
+) -> T:
     """One JSON completion validated against schema, retried once on bad output."""
     # two attempts must fit inside the frontend proxy's 90s limit
     client = AsyncOpenAI(
@@ -28,7 +31,7 @@ async def complete_json(system_prompt: str, user_content: str, schema: type[T]) 
     last_error = ""
     for attempt in range(2):
         try:
-            response = await client.chat.completions.create(
+            response = await client.chat.completions.create(  # type: ignore[call-overload]
                 model=settings.LLM_MODEL,
                 messages=[
                     {"role": "system", "content": system_prompt},
@@ -36,8 +39,13 @@ async def complete_json(system_prompt: str, user_content: str, schema: type[T]) 
                 ],
                 response_format={"type": "json_object"},
                 max_tokens=settings.LLM_MAX_TOKENS,
+                name=name,  # langfuse trace name, not an openai field
             )
-            content = response.choices[0].message.content or ""
+            choice = response.choices[0]
+            # "length" means the reasoning ate the budget, the json is cut off
+            if choice.finish_reason == "length":
+                logger.warning("LLM hit max_tokens", extra={"llm_call": name})
+            content = choice.message.content or ""
             return schema.model_validate(json.loads(content))
         except (json.JSONDecodeError, ValidationError) as e:
             last_error = f"bad output: {e}"

@@ -54,4 +54,6 @@ def extract_pdf(file_content: bytes) -> str:
 
 
 async def parse_cv(file_content: bytes) -> ParsedCV:
-    return await complete_json(SYSTEM_PROMPT, extract_pdf(file_content), ParsedCV)
+    return await complete_json(
+        "cv_parse", SYSTEM_PROMPT, extract_pdf(file_content), ParsedCV
+    )

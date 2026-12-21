@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: float = 40
     LLM_MAX_TOKENS: int = 12000
 
+    # Monitoring, empty turns it off (local and tests)
+    SENTRY_DSN: str = ""
+
     # Gunicorn settings
     GUNICORN_WORKERS: int = 1
     GUNICORN_THREADS: int = 8
