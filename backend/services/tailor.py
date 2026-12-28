@@ -130,8 +130,11 @@ def _locate(
     return index, bullets[index], own
 
 
-# the model writes U+2011 and friends, which would split "retrieval-augmented"
-_DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-"))
+# the model writes U+2011 and friends, which would split "retrieval-augmented";
+# compact json has no space between items, so a quote ends a word
+_DASHES = str.maketrans(
+    {**dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-"), '"': " "}
+)
 # punctuation around a word, never inside it: keeps "C++", "Node.js", "CI/CD", "40%"
 _EDGES = ".,;:!?()[]{}\"'‘’“”"
 # claims shorter than 3 letters that still name a tool

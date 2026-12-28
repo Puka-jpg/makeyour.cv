@@ -190,3 +190,9 @@ def test_names_with_digits_are_flagged_not_crashing():
 def test_acronyms_inside_compounds_count_as_shown():
     resume = '{"skills": ["CI/CD", "C/C++", "AI-powered search"]}'
     assert added_terms("Ran CI for C++ and AI", resume, "CI C++ AI") == []
+
+
+def test_last_word_of_a_bullet_in_compact_json_counts_as_shown():
+    # _locate backs a bullet with its item as compact json, no space between items
+    backing = '{"achievements":["Built services with PostgreSQL","Moved to Docker"]}'
+    assert added_terms("Ran PostgreSQL", backing, "PostgreSQL", {"postgresql"}) == []
