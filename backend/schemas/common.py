@@ -1,10 +1,26 @@
 from datetime import datetime
-from typing import Annotated, Optional, Self
+from typing import Annotated, Any, List, Optional, Self, TypeVar
 
-from pydantic import AfterValidator, BaseModel, EmailStr, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    EmailStr,
+    model_validator,
+)
 
 # one account per address, whatever case it is typed in
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
+
+T = TypeVar("T")
+
+
+def _none_to_empty(v: Any) -> Any:
+    return [] if v is None else v
+
+
+# the model sends null for an empty list often enough to fail both attempts
+Items = Annotated[List[T], BeforeValidator(_none_to_empty)]
 
 
 class ErrorResponseSchema(BaseModel):

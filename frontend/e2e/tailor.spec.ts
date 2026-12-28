@@ -40,7 +40,9 @@ test("accept rewrites the bullet the suggestion quotes, skip changes nothing", a
   let calls = 0;
   await page.route("**/api/ai/tailor", async (route) => {
     calls++;
-    await route.fulfill({ json: { suggestions } });
+    await route.fulfill({
+      json: { suggestions, requirements: [{ term: "FastAPI", covered: true }, { term: "Kafka", covered: false }] },
+    });
   });
 
   await page.goto("/editor");
@@ -49,6 +51,8 @@ test("accept rewrites the bullet the suggestion quotes, skip changes nothing", a
   await page.getByRole("button", { name: "Get suggestions" }).click();
   await expect(page.getByRole("heading", { name: "2 suggested edits" })).toBeVisible();
   expect(calls).toBe(1);
+  await expect(page.getByText("1 of 2 on your resume")).toBeVisible();
+  await expect(page.getByRole("listitem", { name: "Kafka, not on your resume" })).toBeVisible();
 
   const kafka = page.getByRole("listitem").filter({ hasText: "Ran the Kafka event pipeline" });
   await expect(kafka.getByRole("note")).toContainText("Adds kafka.");

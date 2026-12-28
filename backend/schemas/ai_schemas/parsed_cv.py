@@ -1,16 +1,8 @@
-from typing import Annotated, Any, List, Optional, Self, TypeVar
+from typing import Optional, Self
 
-from pydantic import BaseModel, BeforeValidator, model_validator
+from pydantic import BaseModel, model_validator
 
-T = TypeVar("T")
-
-
-def _none_to_empty(v: Any) -> Any:
-    return [] if v is None else v
-
-
-# the model sends null for an empty list often enough to fail both attempts
-Items = Annotated[List[T], BeforeValidator(_none_to_empty)]
+from schemas.common import Items
 
 
 # Lenient on purpose: small models skip fields, the user fixes gaps in the editor.

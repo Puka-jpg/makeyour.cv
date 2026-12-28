@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import type { Profile, Suggestion } from "@/lib/types";
+import type { Profile, Requirement, Suggestion } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { aiErrorMessage } from "./ai-errors";
 
@@ -54,6 +54,43 @@ function Flagged({ text, terms }: { text: string; terms: string[] }) {
   );
 }
 
+// the job's main asks, marked when the resume already shows them
+function JobAsks({ asks }: { asks: Requirement[] }) {
+  const shown = asks.filter((a) => a.covered).length;
+  return (
+    <section aria-labelledby="job-asks" className="mb-9">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h2 id="job-asks" className="text-[17px] font-bold tracking-[-0.02em]">
+          What this job asks for
+        </h2>
+        <span className="flex items-center gap-2.5 text-[13px] font-medium text-muted-foreground">
+          <span>
+            <b className="font-bold text-foreground tabular-nums">{shown}</b> of {asks.length} on your resume
+          </span>
+          <span className="hidden h-1.5 w-[88px] overflow-hidden rounded-full bg-tint sm:block">
+            <span className="block h-full rounded-full bg-primary" style={{ width: `${(shown / asks.length) * 100}%` }} />
+          </span>
+        </span>
+      </div>
+      <ul className="flex flex-wrap gap-2">
+        {asks.map((a) => (
+          <li
+            key={a.term}
+            aria-label={a.covered ? `${a.term}, on your resume` : `${a.term}, not on your resume`}
+            className={cn(
+              "inline-flex h-8 items-center gap-1 rounded-lg px-3 text-[13.5px] font-semibold",
+              a.covered ? "bg-ok-soft text-ok" : "text-muted-foreground shadow-[inset_0_0_0_1.5px_var(--border)]",
+            )}
+          >
+            {a.term}
+            {a.covered && <Check aria-hidden className="size-3.5" strokeWidth={3} />}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function TailorView({
   profile,
   onApplied,
@@ -67,11 +104,13 @@ export function TailorView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
+  const [asks, setAsks] = useState<Requirement[]>([]);
   const [decisions, setDecisions] = useState<Record<number, Decision>>({});
   const [applying, setApplying] = useState<number | null>(null);
 
   function reset() {
     setSuggestions(null);
+    setAsks([]);
     setDecisions({});
     setError(null);
   }
@@ -80,11 +119,12 @@ export function TailorView({
     setBusy(true);
     setError(null);
     try {
-      const data = await api<{ suggestions: Suggestion[] }>("/api/ai/tailor", {
+      const data = await api<{ suggestions: Suggestion[]; requirements: Requirement[] }>("/api/ai/tailor", {
         method: "POST",
         json: { job_description: jd },
       });
       setSuggestions(data.suggestions);
+      setAsks(data.requirements);
       setDecisions({});
       onApplied(); // usage count changed
     } catch (err) {
@@ -178,6 +218,7 @@ export function TailorView({
       </aside>
 
       <div className="max-w-[900px] px-4 pt-6 pb-24 md:px-12 md:pt-8">
+        {asks.length > 0 && <JobAsks asks={asks} />}
         {!suggestions ? (
           <p className="text-muted-foreground">
             {busy ? "Reading the job and your resume. About 20 seconds." : "Suggested edits show here."}

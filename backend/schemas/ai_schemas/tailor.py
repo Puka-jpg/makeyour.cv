@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from schemas.common import Items
+
 Section = Literal["summary", "experience", "project"]
 Field_ = Literal["summary_text", "description", "achievements", "highlights"]
 
@@ -25,7 +27,18 @@ class RawSuggestion(BaseModel):
 
 
 class RawTailorOutput(BaseModel):
-    suggestions: List[RawSuggestion] = []
+    suggestions: Items[RawSuggestion] = []
+
+
+class RawRequirement(BaseModel):
+    term: str
+    covered: bool = False
+    # resume words that show it; covered only counts when they are really there
+    evidence: str = ""
+
+
+class RawRequirements(BaseModel):
+    requirements: Items[RawRequirement] = []
 
 
 class SuggestionSchema(BaseModel):
@@ -41,5 +54,12 @@ class SuggestionSchema(BaseModel):
     added_terms: List[str]
 
 
+class RequirementSchema(BaseModel):
+    term: str
+    covered: bool
+
+
 class TailorOutputSchema(BaseModel):
+    # the job's main asks, so even a poor match shows what is missing
+    requirements: List[RequirementSchema]
     suggestions: List[SuggestionSchema]

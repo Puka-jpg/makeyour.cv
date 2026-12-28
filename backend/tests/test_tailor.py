@@ -71,10 +71,50 @@ def test_bad_index_item_or_field_dropped():
 def test_flags_job_terms_the_resume_never_claimed():
     resume = "Built FastAPI services on PostgreSQL"
     jd = "Need FastAPI, Kubernetes and observability"
+    asks = {"fastapi", "kubernetes", "observability"}
     out = added_terms(
-        "Built FastAPI services with Kubernetes and observability", resume, jd
+        "Built FastAPI services with Kubernetes and observability", resume, jd, asks
     )
     assert out == ["kubernetes", "observability"]
+
+
+def test_plain_job_words_outside_the_asks_are_not_flagged():
+    jd = "We want a passionate engineer. You will use Kafka and mentoring daily."
+    got = added_terms(
+        "Passionate about mentoring, built Kafka consumers",
+        "Built consumers",
+        jd,
+        asks={"mentoring"},
+    )
+    assert got == ["kafka", "mentoring"]
+
+
+def test_without_the_asks_list_every_new_job_word_is_flagged():
+    got = added_terms("Ran Kubernetes", "Ran services", "Kubernetes needed")
+    assert got == ["kubernetes"]
+
+
+def test_covered_needs_evidence_that_is_in_the_resume():
+    from schemas.ai_schemas.tailor import RawRequirement
+    from services.tailor import requirements
+
+    resume = '{"achievements": ["Built FastAPI services on AWS"]}'
+    raw = [
+        RawRequirement(term="FastAPI", covered=True, evidence="FastAPI services"),
+        RawRequirement(term="C/C++", covered=True, evidence="embedded C++"),
+        RawRequirement(term="Cloud", covered=True, evidence=""),
+        RawRequirement(term="ESP32", covered=False, evidence=""),
+        # model said no, but the resume names it
+        RawRequirement(term="AWS", covered=False, evidence=""),
+    ]
+    got = [(r.term, r.covered) for r in requirements(raw, resume)]
+    assert got == [
+        ("FastAPI", True),
+        ("C/C++", False),
+        ("Cloud", False),
+        ("ESP32", False),
+        ("AWS", True),
+    ]
 
 
 def test_plural_of_a_resume_word_is_not_flagged():

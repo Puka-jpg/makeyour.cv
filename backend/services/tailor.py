@@ -1,10 +1,35 @@
+import asyncio
 import json
 import unicodedata
 from typing import Any, Optional
 
-from schemas.ai_schemas.tailor import RawSuggestion, RawTailorOutput, SuggestionSchema
+from schemas.ai_schemas.tailor import (
+    RawRequirement,
+    RawRequirements,
+    RawSuggestion,
+    RawTailorOutput,
+    RequirementSchema,
+    SuggestionSchema,
+    TailorOutputSchema,
+)
 from schemas.profile_schemas import ProfileSchema
-from services.llm import complete_json
+from services.llm import LLMError, complete_json
+from utils.logger import get_logger
+
+logger = get_logger()
+
+REQUIREMENTS_PROMPT = """
+You list what a job ad asks for and check it against a resume.
+You get RESUME (JSON) and JOB (text).
+
+Return strict JSON: {"requirements": [ { "term", "covered", "evidence" } ]}
+- The job's 5 to 10 most important asks, most important first.
+- term: only the name of the skill, tool, practice or degree, 1 to 3 words, no verbs or filler.
+  Good: "C/C++", "ESP32", "RTOS", "Git", "mentoring", "RAG", "Electronics degree".
+  Bad: "Experience with C/C++", "Familiarity with Git", "Strong communication skills".
+- covered: true only if RESUME clearly shows it.
+- evidence: the RESUME words that show it, copied exactly. "" when not covered.
+"""
 
 SYSTEM_PROMPT = """
 You tailor a resume to a job description.
@@ -23,46 +48,6 @@ Hard rules:
 - Use the job's wording only for things the resume already shows.
 - At most 8 suggestions, best first. Skip text that already matches well.
 """
-
-
-# job-ad filler, never worth flagging
-_COMMON = {
-    "and",
-    "the",
-    "for",
-    "with",
-    "our",
-    "you",
-    "your",
-    "are",
-    "will",
-    "from",
-    "that",
-    "this",
-    "have",
-    "has",
-    "who",
-    "using",
-    "use",
-    "into",
-    "across",
-    "all",
-    "new",
-    "work",
-    "team",
-    "teams",
-    "build",
-    "built",
-    "experience",
-    "years",
-    "strong",
-    "ship",
-    "shipped",
-    "production",
-    "design",
-    "designed",
-    "own",
-}
 
 
 def _resume_for_prompt(profile: ProfileSchema) -> dict[str, Any]:
@@ -183,15 +168,38 @@ def _norm(word: str) -> str:
 
 
 def _terms(text: str) -> set[str]:
-    return {_norm(w) for w in _words(text)} - _COMMON
+    return {_norm(w) for w in _words(text)}
 
 
-def added_terms(suggested: str, resume_text: str, job_description: str) -> list[str]:
-    """Words the rewrite takes from the job ad that appear nowhere in the resume,
-    plus any number the resume never states, wherever the model got it."""
+def _names(text: str) -> set[str]:
+    """Words capitalised mid-sentence, the job's tools: Kafka, LangGraph, JTAG."""
+    names: set[str] = set()
+    start = True
+    for token in unicodedata.normalize("NFKC", text).translate(_DASHES).split():
+        if not start and any(c.isupper() for c in token):
+            names.update(_norm(w) for w in _split(token))
+        start = token.endswith((".", "!", "?", ":"))
+    return names
+
+
+def added_terms(
+    suggested: str,
+    resume_text: str,
+    job_description: str,
+    asks: set[str] | None = None,
+) -> list[str]:
+    """Job skills and numbers the rewrite adds that the resume never states.
+
+    asks: words of the job's listed requirements. Plain ad words like "passionate"
+    are not in it, so they never count. None means the list failed: count every
+    job word, noisy but nothing fake slips through.
+    """
     new = _terms(suggested) - _terms(resume_text)
     numbers = {t for t in new if any(c.isdigit() for c in t)}
-    flagged = (new & _terms(job_description)) | numbers
+    claims = _terms(job_description)
+    if asks is not None:
+        claims &= asks | _names(job_description)
+    flagged = (new & claims) | numbers
     # show the word as the user will read it, not its normalized form
     shown: dict[str, str] = {}
     for w in _words(suggested):
@@ -199,12 +207,49 @@ def added_terms(suggested: str, resume_text: str, job_description: str) -> list[
     return sorted(shown[t] for t in flagged)
 
 
-async def tailor(
-    profile: ProfileSchema, job_description: str
-) -> list[SuggestionSchema]:
+def requirements(
+    raw: list[RawRequirement], resume_text: str
+) -> list[RequirementSchema]:
+    """Covered when the resume has the term's own words, or the model's evidence.
+
+    The model's yes alone is not trusted: its evidence must really be in the resume.
+    """
+    resume = _terms(resume_text)
+    out = []
+    for r in raw:
+        named = _terms(r.term) <= resume
+        shown = _terms(r.evidence)
+        covered = named or (r.covered and bool(shown) and shown <= resume)
+        out.append(RequirementSchema(term=r.term, covered=covered))
+    return out
+
+
+async def tailor(profile: ProfileSchema, job_description: str) -> TailorOutputSchema:
     resume_text = _resume_json(profile)
     user_content = f"RESUME:\n{resume_text}\n\nJOB:\n{job_description}"
-    raw = await complete_json("tailor", SYSTEM_PROMPT, user_content, RawTailorOutput)
+    # low effort: listing asks is easy, and keeps this call to ~2s and ~25% extra cost
+    raw, listed = await asyncio.gather(
+        complete_json("tailor", SYSTEM_PROMPT, user_content, RawTailorOutput),
+        complete_json(
+            "requirements",
+            REQUIREMENTS_PROMPT,
+            user_content,
+            RawRequirements,
+            reasoning_effort="low",
+        ),
+        return_exceptions=True,
+    )
+    if isinstance(raw, BaseException):
+        raise raw
+    reqs: list[RequirementSchema] = []
+    asks: set[str] | None = None
+    if isinstance(listed, RawRequirements):
+        reqs = requirements(listed.requirements, resume_text)
+        asks = _terms(" ".join(r.term for r in reqs))
+    elif isinstance(listed, LLMError):
+        logger.warning("Requirements failed", extra={"error": str(listed)})
+    else:
+        raise listed
     out: list[SuggestionSchema] = []
     for s in raw.suggestions:
         found = _locate(profile, s)
@@ -220,7 +265,7 @@ async def tailor(
                 original=original,
                 suggested=s.suggested,
                 reason=s.reason,
-                added_terms=added_terms(s.suggested, backing, job_description),
+                added_terms=added_terms(s.suggested, backing, job_description, asks),
             )
         )
-    return out
+    return TailorOutputSchema(requirements=reqs, suggestions=out)

@@ -38,7 +38,7 @@ async def tailor_resume(
         )
     day = await ai_quota.consume(db, current_user.id)
     try:
-        suggestions = await tailor(profile, payload.job_description)
+        result = await tailor(profile, payload.job_description)
     except Exception as e:
         await ai_quota.refund(db, current_user.id, day)
         if not isinstance(e, LLMError):
@@ -50,7 +50,7 @@ async def tailor_resume(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Could not tailor right now, please try again",
         )
-    return TailorOutputSchema(suggestions=suggestions)
+    return result
 
 
 @router.get("/usage")

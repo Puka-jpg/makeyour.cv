@@ -18,7 +18,11 @@ class LLMError(Exception):
 
 
 async def complete_json(
-    name: str, system_prompt: str, user_content: str, schema: type[T]
+    name: str,
+    system_prompt: str,
+    user_content: str,
+    schema: type[T],
+    reasoning_effort: str | None = None,
 ) -> T:
     """One JSON completion validated against schema, retried once on bad output."""
     # two attempts must fit inside the frontend proxy's 90s limit
@@ -39,6 +43,7 @@ async def complete_json(
                 ],
                 response_format={"type": "json_object"},
                 max_tokens=settings.LLM_MAX_TOKENS,
+                **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
                 name=name,  # langfuse trace name, not an openai field
             )
             choice = response.choices[0]

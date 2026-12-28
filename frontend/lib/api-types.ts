@@ -1518,6 +1518,13 @@ export interface components {
             /** Is Active */
             is_active?: boolean | null;
         };
+        /** RequirementSchema */
+        RequirementSchema: {
+            /** Term */
+            term: string;
+            /** Covered */
+            covered: boolean;
+        };
         /** SignupInputSchema */
         SignupInputSchema: {
             /**
@@ -1616,6 +1623,8 @@ export interface components {
         };
         /** TailorOutputSchema */
         TailorOutputSchema: {
+            /** Requirements */
+            requirements: components["schemas"]["RequirementSchema"][];
             /** Suggestions */
             suggestions: components["schemas"]["SuggestionSchema"][];
         };
