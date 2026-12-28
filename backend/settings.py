@@ -39,8 +39,8 @@ class Settings(BaseSettings):
 
     # Limits
     AI_DAILY_LIMIT: int = 5
-    # cloudflare free tier is 10k neurons a day, about 40 imports and tailors mixed
-    AI_GLOBAL_DAILY_LIMIT: int = 40
+    # free tiers measured: cloudflare ~60 tailors, 3 groq models ~28 each by tokens
+    AI_GLOBAL_DAILY_LIMIT: int = 100
     UPLOAD_MAX_BYTES: int = 5 * 1024 * 1024
     UPLOAD_MAX_PAGES: int = 5
 
@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "qwen2.5:3b"
     # gpt-oss reasoning counts against max_tokens; a 2-page CV used up to 8300
     LLM_TIMEOUT_SECONDS: float = 40
+    # whole fallback chain, under the frontend proxy's 90s limit
+    LLM_TOTAL_SECONDS: float = 80
     LLM_MAX_TOKENS: int = 12000
     # tried in order when the one before is limited or down: json list of
     # {"base_url", "api_key", "model"}; a self-hosted server can go first

@@ -21,6 +21,8 @@ class LLMError(Exception):
 
 
 class _UnavailableError(Exception):
+    """This provider cannot answer this call; rest it for seconds, 0 means no rest."""
+
     def __init__(self, seconds: float, reason: str):
         super().__init__(reason)
         self.seconds = seconds
@@ -30,6 +32,8 @@ class _UnavailableError(Exception):
 _resting: dict[str, float] = {}
 # when the provider gives no retry-after; a skipped provider costs nothing
 _DEFAULT_REST_SECONDS = 60.0
+# bad request, too large, unprocessable: this call's fault, the provider is fine
+_CALL_ERRORS = {400, 413, 422}
 
 
 def _providers() -> list[LLMProvider]:
@@ -55,26 +59,30 @@ async def complete_json(
     schema: type[T],
     reasoning_effort: str | None = None,
 ) -> T:
-    """One JSON completion, from the first provider that is up and not limited."""
+    """One JSON completion, from the first provider that can answer in time."""
+    deadline = time.monotonic() + settings.LLM_TOTAL_SECONDS
+    last_error = "every AI provider is resting"
     for p in _providers():
         key = f"{p.base_url} {p.model}"
         if _resting.get(key, 0) > time.monotonic():
             continue
         try:
             return await _complete(
-                p, name, system_prompt, user_content, schema, reasoning_effort
+                p, name, system_prompt, user_content, schema, reasoning_effort, deadline
             )
         except _UnavailableError as e:
-            _resting[key] = time.monotonic() + e.seconds
+            last_error = str(e)
+            if e.seconds:
+                _resting[key] = time.monotonic() + e.seconds
             logger.warning(
-                "LLM provider unavailable, trying next",
+                "LLM provider skipped",
                 extra={
                     "llm_model": p.model,
                     "rest_seconds": e.seconds,
-                    "error": str(e),
+                    "error": last_error,
                 },
             )
-    raise LLMError("every AI provider is unavailable")
+    raise LLMError(last_error)
 
 
 async def _complete(
@@ -84,9 +92,9 @@ async def _complete(
     user_content: str,
     schema: type[T],
     reasoning_effort: str | None,
+    deadline: float,
 ) -> T:
-    """Two attempts on bad output; a down or limited provider goes to the next one."""
-    # two attempts must fit inside the frontend proxy's 90s limit
+    """Two attempts on bad output, then the next provider gets the call."""
     client = AsyncOpenAI(
         base_url=p.base_url,
         api_key=p.api_key,
@@ -95,6 +103,9 @@ async def _complete(
     )
     last_error = ""
     for attempt in range(2):
+        budget = min(settings.LLM_TIMEOUT_SECONDS, deadline - time.monotonic())
+        if budget <= 0:
+            raise _UnavailableError(0, "out of time")
         try:
             # httpx timeout is per read, keep-alive bytes reset it, so cap the total
             response = await asyncio.wait_for(
@@ -113,7 +124,7 @@ async def _complete(
                     ),
                     name=name,  # langfuse trace name, not an openai field
                 ),
-                settings.LLM_TIMEOUT_SECONDS,
+                budget,
             )
             choice = response.choices[0]
             # "length" means the reasoning ate the budget, the json is cut off
@@ -123,8 +134,21 @@ async def _complete(
             return schema.model_validate(json.loads(content))
         except RateLimitError as e:
             raise _UnavailableError(_rest_seconds(e), str(e)) from e
-        except (APIConnectionError, APIStatusError, TimeoutError) as e:
-            # timeouts, 5xx, a model taken down: same call elsewhere may work
+        except APIStatusError as e:
+            # groq checks json mode itself and answers bad output with a 400
+            if e.code == "json_validate_failed":
+                last_error = f"bad output: {e}"
+            elif e.status_code in _CALL_ERRORS:
+                raise _UnavailableError(0, str(e)) from e
+            else:
+                raise _UnavailableError(_DEFAULT_REST_SECONDS, str(e)) from e
+        except TimeoutError as e:
+            # cut short by the overall deadline says nothing about the provider
+            rest = (
+                _DEFAULT_REST_SECONDS if budget == settings.LLM_TIMEOUT_SECONDS else 0
+            )
+            raise _UnavailableError(rest, "timed out") from e
+        except APIConnectionError as e:
             raise _UnavailableError(_DEFAULT_REST_SECONDS, repr(e)) from e
         except (json.JSONDecodeError, ValidationError) as e:
             last_error = f"bad output: {e}"
@@ -133,4 +157,4 @@ async def _complete(
         logger.warning(
             "LLM attempt failed", extra={"attempt": attempt + 1, "error": last_error}
         )
-    raise LLMError(last_error)
+    raise _UnavailableError(0, last_error)
