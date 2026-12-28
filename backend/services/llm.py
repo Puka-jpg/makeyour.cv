@@ -21,7 +21,8 @@ class LLMError(Exception):
 
 
 class _UnavailableError(Exception):
-    def __init__(self, seconds: float):
+    def __init__(self, seconds: float, reason: str):
+        super().__init__(reason)
         self.seconds = seconds
 
 
@@ -54,7 +55,7 @@ async def complete_json(
     schema: type[T],
     reasoning_effort: str | None = None,
 ) -> T:
-    """One JSON completion, from the first provider that is not rate limited."""
+    """One JSON completion, from the first provider that is up and not limited."""
     for p in _providers():
         key = f"{p.base_url} {p.model}"
         if _resting.get(key, 0) > time.monotonic():
@@ -67,7 +68,11 @@ async def complete_json(
             _resting[key] = time.monotonic() + e.seconds
             logger.warning(
                 "LLM provider unavailable, trying next",
-                extra={"llm_model": p.model, "rest_seconds": e.seconds},
+                extra={
+                    "llm_model": p.model,
+                    "rest_seconds": e.seconds,
+                    "error": str(e),
+                },
             )
     raise LLMError("every AI provider is unavailable")
 
@@ -117,10 +122,10 @@ async def _complete(
             content = choice.message.content or ""
             return schema.model_validate(json.loads(content))
         except RateLimitError as e:
-            raise _UnavailableError(_rest_seconds(e))
+            raise _UnavailableError(_rest_seconds(e), str(e)) from e
         except (APIConnectionError, APIStatusError, TimeoutError) as e:
             # timeouts, 5xx, a model taken down: same call elsewhere may work
-            raise _UnavailableError(_DEFAULT_REST_SECONDS) from e
+            raise _UnavailableError(_DEFAULT_REST_SECONDS, repr(e)) from e
         except (json.JSONDecodeError, ValidationError) as e:
             last_error = f"bad output: {e}"
         except Exception as e:

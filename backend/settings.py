@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     # gpt-oss reasoning counts against max_tokens; a 2-page CV used up to 8300
     LLM_TIMEOUT_SECONDS: float = 40
     LLM_MAX_TOKENS: int = 12000
-    # tried in order when the one before says "rate limited": json list of
+    # tried in order when the one before is limited or down: json list of
     # {"base_url", "api_key", "model"}; a self-hosted server can go first
     LLM_FALLBACKS: list[LLMProvider] = []
 
