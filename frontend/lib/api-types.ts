@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/tailor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tailor Resume */
+        post: operations["tailor_resume_api_ai_tailor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai/usage": {
         parameters: {
             query?: never;
@@ -117,23 +134,6 @@ export interface paths {
         get: operations["get_ai_usage_api_ai_usage_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tailor": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Tailor Resume */
-        post: operations["tailor_resume_api_tailor_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -612,6 +612,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Health */
+        get: operations["health_healthz_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/": {
         parameters: {
             query?: never;
@@ -852,8 +869,6 @@ export interface components {
              * @default true
              */
             is_active: boolean;
-            /** Id */
-            id: string | null;
             /** Institution Name */
             institution_name: string;
             /** Degree */
@@ -902,8 +917,6 @@ export interface components {
              * @default true
              */
             is_active: boolean;
-            /** Id */
-            id: string | null;
             /** Institution Name */
             institution_name: string;
             /** Degree */
@@ -925,6 +938,16 @@ export interface components {
             location?: string | null;
             /** Description */
             description?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
             /** Description Enhanced */
             description_enhanced?: string | null;
         };
@@ -955,10 +978,6 @@ export interface components {
             display_order?: number | null;
             /** Is Active */
             is_active?: boolean | null;
-            /** Id */
-            id: string | null;
-            /** User Id */
-            user_id: string | null;
         };
         /** ErrorResponseSchema */
         ErrorResponseSchema: {
@@ -1678,25 +1697,25 @@ export interface components {
         };
         /**
          * UserResponseSchema
-         * @description Schema for user responses - includes ID and metadata
+         * @description What the client may see of a user, never the password hash
          */
         UserResponseSchema: {
-            /** Username */
-            username: string;
             /**
-             * Email
-             * Format: email
+             * Id
+             * Format: uuid
              */
+            id: string;
+            /** Email */
             email: string;
-            /** Id */
-            id: number;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
-            /** Updated At */
-            updated_at?: string | null;
         };
         /**
          * UserUpdateSchema
@@ -2013,36 +2032,7 @@ export interface operations {
             };
         };
     };
-    get_ai_usage_api_ai_usage_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiUsageSchema"];
-                };
-            };
-            /** @description Rate Limit Response */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseSchema"];
-                };
-            };
-        };
-    };
-    tailor_resume_api_tailor_post: {
+    tailor_resume_api_ai_tailor_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2084,6 +2074,35 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseSchema"];
+                };
+            };
+        };
+    };
+    get_ai_usage_api_ai_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsageSchema"];
+                };
+            };
+            /** @description Rate Limit Response */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4590,6 +4609,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Rate Limit Response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseSchema"];
+                };
+            };
+        };
+    };
+    health_healthz_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
             /** @description Rate Limit Response */

@@ -11,7 +11,7 @@ from slowapi.errors import RateLimitExceeded
 from sqlalchemy.exc import DBAPIError
 
 from db import sessionmanager
-from routes.ai_routes.tailor import router as tailor_routes
+from routes.ai_routes.ai import router as ai_routes
 from routes.auth_routes.auth import router as auth_routes
 from routes.cv_parser_routes.cv_parser import router as cv_parser_routes
 from routes.profile_routes.profile import router as profile_routes
@@ -134,8 +134,8 @@ async def logging_middleware(
 
 app.include_router(cv_parser_routes, prefix="/api/cv_parser", tags=["CV parser"])
 app.include_router(auth_routes, prefix="/api/auth", tags=["Auth"])
-app.include_router(profile_routes, prefix="/api", tags=["Profile"])
-app.include_router(tailor_routes, prefix="/api", tags=["AI"])
+app.include_router(profile_routes, prefix="/api/profile", tags=["Profile"])
+app.include_router(ai_routes, prefix="/api/ai", tags=["AI"])
 app.include_router(resume_routes, prefix="/api/resume", tags=["Resume"])
 app.include_router(user_routes, prefix="/api/users", tags=["User Management"])
 app.include_router(

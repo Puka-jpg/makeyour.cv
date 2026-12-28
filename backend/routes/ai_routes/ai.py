@@ -6,10 +6,12 @@ from dependencies.auth_dependencies.auth import get_current_user
 from models import User
 from schemas.ai_schemas.tailor import TailorInputSchema, TailorOutputSchema
 from schemas.common import ErrorResponseSchema
+from schemas.profile_schemas import AiUsageSchema
 from services import ai_quota
 from services.llm import LLMError
 from services.profile import load_profile
 from services.tailor import tailor
+from settings import settings
 from utils.logger import get_logger
 
 router = APIRouter()
@@ -49,3 +51,12 @@ async def tailor_resume(
             detail="Could not tailor right now, please try again",
         )
     return TailorOutputSchema(suggestions=suggestions)
+
+
+@router.get("/usage")
+async def get_ai_usage(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AiUsageSchema:
+    used = await ai_quota.get_usage(db, current_user.id)
+    return AiUsageSchema(used=used, limit=settings.AI_DAILY_LIMIT)

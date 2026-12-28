@@ -80,7 +80,7 @@ export function TailorView({
     setBusy(true);
     setError(null);
     try {
-      const data = await api<{ suggestions: Suggestion[] }>("/api/tailor", {
+      const data = await api<{ suggestions: Suggestion[] }>("/api/ai/tailor", {
         method: "POST",
         json: { job_description: jd },
       });

@@ -1,5 +1,5 @@
 import json
-import re
+import unicodedata
 from typing import Any, Optional
 
 from schemas.ai_schemas.tailor import RawSuggestion, RawTailorOutput, SuggestionSchema
@@ -24,7 +24,8 @@ Hard rules:
 - At most 8 suggestions, best first. Skip text that already matches well.
 """
 
-_WORD = re.compile(r"[A-Za-z][A-Za-z0-9+#./-]{2,}")
+
+# job-ad filler, never worth flagging
 _COMMON = {
     "and",
     "the",
@@ -91,10 +92,9 @@ def _resume_for_prompt(profile: ProfileSchema) -> dict[str, Any]:
     }
 
 
-def _original(profile: ProfileSchema, s: RawSuggestion) -> Optional[str]:
-    """Current text the suggestion replaces; None when the model named something unknown."""
-    found = _locate(profile, s)
-    return found[1] if found else None
+def _resume_json(profile: ProfileSchema) -> str:
+    # ensure_ascii off, or "Zürich" in the resume reads as "Z\u00fcrich"
+    return json.dumps(_resume_for_prompt(profile), ensure_ascii=False)
 
 
 def _same(a: str, b: str) -> bool:
@@ -123,9 +123,7 @@ def _locate(
     if s.section == "summary":
         if s.field != "summary_text" or s.item_id or not profile.summary:
             return None
-        # ensure_ascii off, or "Zürich" in the resume reads as "Z\u00fcrich"
-        whole = json.dumps(_resume_for_prompt(profile), ensure_ascii=False)
-        return None, profile.summary.summary_text, whole
+        return None, profile.summary.summary_text, _resume_json(profile)
     items: list[Any] = (
         profile.experiences if s.section == "experience" else profile.projects
     )
@@ -147,26 +145,41 @@ def _locate(
     return index, bullets[index], own
 
 
-def _norm(word: str) -> str:
-    # "APIs" and "API" are the same claim
-    w = word.lower().strip(".")
-    return w[:-1] if w.endswith("s") and len(w) > 3 else w
-
-
 # the model writes U+2011 and friends, which would split "retrieval-augmented"
 _DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-"))
+# punctuation around a word, never inside it: keeps "C++", "Node.js", "CI/CD", "40%"
+_EDGES = ".,;:!?()[]{}\"'‘’“”"
+# claims shorter than 3 letters that still name a tool
+_SHORT = {"Go", "C#"}
 
 
-# short claims the main pattern misses: AI, ML, Go, C#, C++, 40%
-_SHORT = re.compile(r"(?<![\w+#])(?:[A-Z]{2,3}|Go|C\+\+|C#|\d+(?:\.\d+)?%?)(?![\w+#])")
+def _is_claim(word: str) -> bool:
+    if any(c.isdigit() for c in word):
+        return True  # numbers and names like EC2, S3, p95
+    if word in _SHORT or (word.isupper() and len(word) >= 2):
+        return True  # AI, ML, QA
+    return len(word) >= 3 and word[0].isalpha()
 
 
-_NUMBER = re.compile(r"\d+(?:\.\d+)?%?")
+def _split(token: str) -> list[str]:
+    """The token, plus acronyms inside compounds: CI/CD gives CI and CD."""
+    word = token.strip(_EDGES).removesuffix("'s").removesuffix("’s")
+    parts = word.replace("/", " ").replace("-", " ").split()
+    if len(parts) < 2:
+        return [word]
+    return [word] + [p for p in parts if p.isupper() or p in _SHORT]
 
 
 def _words(text: str) -> list[str]:
-    text = text.translate(_DASHES)
-    return _WORD.findall(text) + _SHORT.findall(text)
+    # NFKC turns PDF ligatures back into letters: "ﬁrst" reads as "first"
+    text = unicodedata.normalize("NFKC", text).translate(_DASHES)
+    return [w for token in text.split() for w in _split(token) if _is_claim(w)]
+
+
+def _norm(word: str) -> str:
+    # "APIs" and "API" are the same claim
+    w = word.lower()
+    return w[:-1] if w.endswith("s") and len(w) > 3 else w
 
 
 def _terms(text: str) -> set[str]:
@@ -176,17 +189,20 @@ def _terms(text: str) -> set[str]:
 def added_terms(suggested: str, resume_text: str, job_description: str) -> list[str]:
     """Words the rewrite takes from the job ad that appear nowhere in the resume,
     plus any number the resume never states, wherever the model got it."""
-    flagged = (_terms(suggested) & _terms(job_description)) - _terms(resume_text)
-    flagged |= set(_NUMBER.findall(suggested)) - set(_NUMBER.findall(resume_text))
-    # report the word as the user will read it, not its normalized form
-    words = {_norm(w): w.lower().strip(".") for w in _words(suggested)}
-    return sorted(words[t] for t in flagged)
+    new = _terms(suggested) - _terms(resume_text)
+    numbers = {t for t in new if any(c.isdigit() for c in t)}
+    flagged = (new & _terms(job_description)) | numbers
+    # show the word as the user will read it, not its normalized form
+    shown: dict[str, str] = {}
+    for w in _words(suggested):
+        shown.setdefault(_norm(w), w.lower())
+    return sorted(shown[t] for t in flagged)
 
 
 async def tailor(
     profile: ProfileSchema, job_description: str
 ) -> list[SuggestionSchema]:
-    resume_text = json.dumps(_resume_for_prompt(profile))
+    resume_text = _resume_json(profile)
     user_content = f"RESUME:\n{resume_text}\n\nJOB:\n{job_description}"
     raw = await complete_json("tailor", SYSTEM_PROMPT, user_content, RawTailorOutput)
     out: list[SuggestionSchema] = []

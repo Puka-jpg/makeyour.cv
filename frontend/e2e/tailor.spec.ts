@@ -38,7 +38,7 @@ test("accept rewrites the bullet the suggestion quotes, skip changes nothing", a
     },
   ];
   let calls = 0;
-  await page.route("**/api/tailor", async (route) => {
+  await page.route("**/api/ai/tailor", async (route) => {
     calls++;
     await route.fulfill({ json: { suggestions } });
   });

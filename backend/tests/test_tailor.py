@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from schemas.ai_schemas.tailor import RawSuggestion
 from schemas.profile_schemas import ProfileSchema
 from schemas.user_input_schemas.experience_schemas import ExperienceResponseSchema
-from services.tailor import _locate, _original, added_terms
+from services.tailor import _locate, added_terms
 
 EXP_ID = uuid.uuid4()
 PROFILE = ProfileSchema(
@@ -21,6 +21,11 @@ PROFILE = ProfileSchema(
         )
     ]
 )
+
+
+def _original(profile, s):
+    found = _locate(profile, s)
+    return found[1] if found else None
 
 
 def _s(**kw) -> RawSuggestion:
@@ -134,3 +139,14 @@ def test_accented_words_in_summary_backing_not_flagged():
     found = _locate(profile, _s(section="summary", item_id=None, field="summary_text"))
     assert found
     assert added_terms("Engineer in Zürich", found[2], "Role in Zürich") == []
+
+
+def test_names_with_digits_are_flagged_not_crashing():
+    resume = '{"achievements": ["Deployed services on AWS in 2022"]}'
+    got = added_terms("Deployed services on AWS EC2 and S3, p95 down", resume, "EC2")
+    assert got == ["ec2", "p95", "s3"]
+
+
+def test_acronyms_inside_compounds_count_as_shown():
+    resume = '{"skills": ["CI/CD", "C/C++", "AI-powered search"]}'
+    assert added_terms("Ran CI for C++ and AI", resume, "CI C++ AI") == []
