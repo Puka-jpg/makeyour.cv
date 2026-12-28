@@ -1,7 +1,13 @@
 import os
 
-from pydantic import field_validator
+from pydantic import BaseModel, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class LLMProvider(BaseModel):
+    base_url: str
+    api_key: str
+    model: str
 
 
 class Settings(BaseSettings):
@@ -45,6 +51,9 @@ class Settings(BaseSettings):
     # gpt-oss reasoning counts against max_tokens; a 2-page CV used up to 8300
     LLM_TIMEOUT_SECONDS: float = 40
     LLM_MAX_TOKENS: int = 12000
+    # tried in order when the one before says "rate limited": json list of
+    # {"base_url", "api_key", "model"}; a self-hosted server can go first
+    LLM_FALLBACKS: list[LLMProvider] = []
 
     # Monitoring, empty turns it off (local and tests)
     SENTRY_DSN: str = ""
