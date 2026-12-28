@@ -1,5 +1,6 @@
 // render free sleeps after 15 idle minutes, the cold start can eat the 90s tailor budget
-const PING_URL = "https://makeyourcv-api.onrender.com/healthz";
+// the query tag makes these pings findable in render logs
+const PING_URL = "https://makeyourcv-api.onrender.com/healthz?from=keepalive";
 
 export default {
   async scheduled() {
