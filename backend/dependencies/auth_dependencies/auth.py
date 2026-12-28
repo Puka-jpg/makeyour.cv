@@ -22,6 +22,8 @@ from utils.helpers import hash_password, verify_password
 from utils.logger import get_logger
 
 logger = get_logger()
+# unknown emails still pay for one hash check, so response time cannot list accounts
+_DUMMY_HASH = hash_password("not-a-real-password")
 # auto_error off so a missing token is 401, not 403
 security = HTTPBearer(auto_error=False)
 
@@ -50,15 +52,14 @@ class Auth:
 
     async def login(self, payload: LoginInputSchema) -> LoginOutputSchema:
         result = await self.db.execute(select(User).where(User.email == payload.email))
-        if (user := result.fetchone()) is None or verify_password(
-            user[0].hashed_password, payload.password
-        ) is False:
+        user = result.scalar_one_or_none()
+        hashed = user.hashed_password if user else _DUMMY_HASH
+        if not verify_password(hashed, payload.password) or user is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",
             )
-        # Generate access and refresh token
-        return await self._generate_token_pair(user[0])
+        return await self._generate_token_pair(user)
 
     async def _generate_token_pair(self, user: User) -> LoginOutputSchema:
         jti: uuid.UUID = uuid.uuid4()
@@ -251,11 +252,20 @@ async def get_current_user(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token does not contain subject",
             )
-        result = await db.execute(select(User).where(User.id == user_id))
+        # the access token shares its refresh token's jti: logout or rotation kills both
+        result = await db.execute(
+            select(User)
+            .join(RefreshToken, RefreshToken.user_id == User.id)
+            .where(
+                User.id == user_id,
+                RefreshToken.jti == payload.get("jti"),
+                RefreshToken.is_blacklisted == False,  # noqa: E712
+            )
+        )
         user = result.scalar_one_or_none()
         if user is None:
             raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Session has ended"
             )
         return user
     except jwt.ExpiredSignatureError:

@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +22,8 @@ from services import ai_quota
 from services.cv_parser import CVFileError, parse_cv
 from services.llm import LLMError
 from settings import settings
+from utils.constants import AI_IP_RATE_LIMIT
+from utils.limiter import limiter
 from utils.logger import get_logger
 from utils.model_update import fit_strings
 
@@ -140,7 +142,9 @@ async def replace_profile(db: AsyncSession, user: User, cv: ParsedCV) -> None:
         status.HTTP_502_BAD_GATEWAY: {"model": ErrorResponseSchema},
     },
 )
+@limiter.limit(AI_IP_RATE_LIMIT)
 async def upload_cv(
+    request: Request,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

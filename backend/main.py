@@ -36,6 +36,7 @@ from utils.body_limit import BodyLimitMiddleware
 from utils.constants import API_RATE_LIMIT
 from utils.limiter import limiter
 from utils.logger import RequestContextVar, get_logger, request_ctx_var
+from utils.proxy_secret import ProxySecretMiddleware
 
 logger = get_logger()
 
@@ -79,6 +80,7 @@ app = FastAPI(
 )
 
 app.add_middleware(BodyLimitMiddleware)
+app.add_middleware(ProxySecretMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.frontend_origins,

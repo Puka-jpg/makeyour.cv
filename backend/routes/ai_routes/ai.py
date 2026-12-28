@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db import get_db
@@ -12,6 +12,8 @@ from services.llm import LLMError
 from services.profile import load_profile
 from services.tailor import tailor
 from settings import settings
+from utils.constants import AI_IP_RATE_LIMIT
+from utils.limiter import limiter
 from utils.logger import get_logger
 
 router = APIRouter()
@@ -25,7 +27,9 @@ logger = get_logger()
         status.HTTP_502_BAD_GATEWAY: {"model": ErrorResponseSchema},
     },
 )
+@limiter.limit(AI_IP_RATE_LIMIT)
 async def tailor_resume(
+    request: Request,
     payload: TailorInputSchema,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

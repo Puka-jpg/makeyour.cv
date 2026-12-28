@@ -10,7 +10,12 @@ from schemas.auth_schemas.auth import (
 )
 from schemas.common import ErrorResponseSchema
 from settings import settings
-from utils.constants import AUTH_RATE_LIMIT, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH
+from utils.constants import (
+    AUTH_RATE_LIMIT,
+    REFRESH_COOKIE_NAME,
+    REFRESH_COOKIE_PATH,
+    REFRESH_RATE_LIMIT,
+)
 from utils.limiter import limiter
 from utils.logger import get_logger
 
@@ -93,7 +98,9 @@ async def login(
         },
     },
 )
+@limiter.limit(REFRESH_RATE_LIMIT)
 async def refresh(
+    request: Request,
     response: Response,
     auth: Annotated[Auth, Depends(Auth)],
     refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE_NAME)] = None,

@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     JWT_ACCESS_EXPIRATION_MINUTES: int = 30  # 15 minutes
     # no default, the app must not start with a guessable secret
     JWT_SECRET: str
+    # set in prod: only the frontend proxy knows it, so forwarded ips cannot be forged
+    PROXY_SECRET: str = ""
 
     # Comma separated browser origins allowed to call the API
     FRONTEND_ORIGINS: str = "http://localhost:3000"

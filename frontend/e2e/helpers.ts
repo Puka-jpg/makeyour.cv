@@ -39,16 +39,25 @@ export async function newUser(context: BrowserContext, tag: string) {
   return { email, token: access, api: authedApi(context.request, access) };
 }
 
+// a page load rotates the session and kills older access tokens, so like the app
+// itself this refreshes once on 401 and retries
 export function authedApi(request: APIRequestContext, token: string) {
-  const headers = { Authorization: `Bearer ${token}` };
+  const send = async (call: (headers: Record<string, string>) => Promise<APIResponse>) => {
+    const res = await call({ Authorization: `Bearer ${token}` });
+    if (res.status() !== 401) return res;
+    const refreshed = await request.post("/api/auth/refresh");
+    expect(refreshed.status(), "refresh").toBe(200);
+    token = ((await refreshed.json()) as { access: string }).access;
+    return call({ Authorization: `Bearer ${token}` });
+  };
   return {
     async get<T>(path: string): Promise<T> {
-      const res = await request.get(path, { headers });
+      const res = await send((headers) => request.get(path, { headers }));
       expect(res.status(), `GET ${path}`).toBe(200);
       return (await res.json()) as T;
     },
     async post<T>(path: string, data: unknown): Promise<T> {
-      const res = await request.post(path, { headers, data });
+      const res = await send((headers) => request.post(path, { headers, data }));
       expect(res.status(), `POST ${path}: ${await res.text()}`).toBe(201);
       return (await res.json()) as T;
     },
